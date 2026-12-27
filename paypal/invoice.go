@@ -11,7 +11,6 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"strconv"
 
 	"github.com/go-pay/gopay"
 )
@@ -401,16 +400,19 @@ func (c *Client) InvoiceSend(ctx context.Context, invoiceId string, body gopay.B
 // Code = 0 is success
 // 文档：https://developer.paypal.com/docs/api/invoicing/v2/#search-invoices_search-invoices
 func (c *Client) InvoiceSearch(ctx context.Context, page, pageSize int, totalRequired bool, body gopay.BodyMap) (ppRsp *InvoiceSearchRsp, err error) {
-	uri := searchInvoice
-	if page != 0 && pageSize != 0 {
-		uri = uri + "?page=" + strconv.Itoa(page) + "&page_size=" + strconv.Itoa(pageSize)
+	query := make(gopay.BodyMap)
+	if page != 0 {
+		query.Set("page", page)
+	}
+	if pageSize != 0 {
+		query.Set("page_size", pageSize)
 	}
 	if totalRequired {
-		if page != 0 && pageSize != 0 {
-			uri = uri + "&total_required=true"
-		} else {
-			uri = uri + "?total_required=true"
-		}
+		query.Set("total_required", true)
+	}
+	uri := searchInvoice
+	if len(query) > 0 {
+		uri += "?" + query.EncodeURLParams()
 	}
 	res, bs, err := c.doPayPalPost(ctx, body, uri)
 	if err != nil {
