@@ -28,3 +28,10 @@ func (c *JoinClient) AggregateClose(ctx context.Context, order, product string) 
 	}
 	return nil
 }
+
+// AggregateCloseWithTrade closes an unpaid order while retaining the
+// previously verified platform trade number when the protocol requires it.
+func (c *JoinClient) AggregateCloseWithTrade(ctx context.Context, order, product, trade string) error {
+	_, err := c.LegacyClose(ctx, order, product, trade)
+	return err
+}

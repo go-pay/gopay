@@ -70,6 +70,26 @@ func TestSetHttpClientUsesPerClientTransport(t *testing.T) {
 	}
 }
 
+func TestRequestContextKeepsUnsignedEvidenceBounded(t *testing.T) {
+	client := contextTestClient(t, "http://127.0.0.1:65534")
+	client.SetHttpClient(&http.Client{Transport: yeepayRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(`{"result":{"code":"00000","orderId":"ORDER"}}`)),
+			Request:    req,
+		}, nil
+	})})
+
+	evidence, err := client.RequestContext(t.Context(), http.MethodGet, "/rest/v1.0/trade/order/query", map[string]string{"orderId": "ORDER"}, false)
+	if err != nil || string(evidence.Result) != `{"code":"00000","orderId":"ORDER"}` || evidence.ResponseSigned || evidence.RequestAuthenticated {
+		t.Fatalf("unexpected unsigned evidence: %+v err=%v", evidence, err)
+	}
+	if _, err := client.RequestContext(t.Context(), http.MethodGet, "/rest/v1.0/trade/order/query", map[string]string{"orderId": "ORDER"}, true); !errors.Is(err, gopay.VerifySignatureErr) {
+		t.Fatalf("unsigned response accepted when required: %v", err)
+	}
+}
+
 func TestYeepayCanceledContextSkipsProvider(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {

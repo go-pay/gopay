@@ -34,6 +34,56 @@ type JoinClient struct {
 	httpClient *http.Client
 }
 
+// Configured reports whether the client has the merchant identity and the
+// signing material required for authenticated JoinPay operations. It never
+// exposes the API key to callers.
+func (c *JoinClient) Configured() bool {
+	return c != nil && strings.TrimSpace(c.MerchantNo) != "" && c.apiKey != ""
+}
+
+// VerifyNotification verifies a legacy short-form callback with this client's
+// signing material. The signing key remains inside the SDK boundary.
+func (c *JoinClient) VerifyNotification(notify *JoinNotifyRequest, signType string) (bool, string) {
+	if !c.Configured() {
+		return false, ""
+	}
+	return VerifyPayResultSign(c.apiKey, signType, notify)
+}
+
+// VerifyResponse verifies a legacy payment response with this client's
+// signing material. The signing key remains inside the SDK boundary.
+func (c *JoinClient) VerifyResponse(response Response) (bool, string) {
+	if !c.Configured() {
+		return false, ""
+	}
+	return Verify(response, c.apiKey)
+}
+
+// VerifyPaymentEnvelope verifies a legacy payment envelope using the product
+// signature contract selected by kind. The caller supplies only the raw
+// response and the documented product kind.
+func (c *JoinClient) VerifyPaymentEnvelope(raw []byte, kind string) (bool, string, error) {
+	if !c.Configured() {
+		return false, "", ErrInput
+	}
+	switch kind {
+	case "single":
+		return VerifySinglePay(raw, c.apiKey)
+	case "single_query":
+		return VerifySinglePayQuery(raw, c.apiKey)
+	case "batch":
+		return VerifyBatchPay(raw, c.apiKey)
+	case "batch_query":
+		return VerifyBatchPayQuery(raw, c.apiKey)
+	case "account":
+		return VerifyAccountBalance(raw, c.apiKey)
+	case "advance":
+		return VerifyAdvance(raw, c.apiKey)
+	default:
+		return false, "", ErrInput
+	}
+}
+
 // Logger is configured before concurrent use and receives only safe metadata.
 type Logger interface {
 	Printf(format string, args ...any)

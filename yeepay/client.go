@@ -66,6 +66,28 @@ type Client struct {
 	httpClient                                       *http.Client
 }
 
+// RequestEvidence contains the authenticated result of a product request.
+// Result is exposed only after the SDK has applied the response envelope and
+// signature policy. Key material stays inside Client.
+type RequestEvidence struct {
+	Result               json.RawMessage
+	RequestAuthenticated bool
+	ResponseSigned       bool
+}
+
+// Configured reports whether the client has a usable merchant identity and
+// security implementation. It never exposes private or platform key material.
+func (c *Client) Configured() bool {
+	return c != nil && c.security != nil && tokenID.MatchString(c.AppKey) && tokenID.MatchString(c.MerchantNo) && tokenID.MatchString(c.ParentMerchantNo) && paywire.BaseURL(c.ServerRoot)
+}
+
+// AuthenticatedEndpoint reports whether the client is using the official
+// production YOP endpoint. Callers can use this when a product allows an
+// unsigned acknowledgement only under the official HTTPS contract.
+func (c *Client) AuthenticatedEndpoint() bool {
+	return c != nil && strings.TrimRight(c.ServerRoot, "/") == strings.TrimRight(Gateway, "/")
+}
+
 // NewClient uses parsed merchant and platform keys locally. For an isolated
 // key service use NewClientWithSecurity. No private material is exported.
 func NewClient(appKey, merchantNo, parentMerchantNo, isvPrivateKey, platformPublicKey, serverRoot string) (*Client, error) {
@@ -209,6 +231,46 @@ func (c *Client) GetQuery(route string, params map[string]string) (json.RawMessa
 }
 func (c *Client) GetQueryContext(ctx context.Context, route string, params map[string]string) (json.RawMessage, error) {
 	return c.execute(ctx, "GET", route, params)
+}
+
+// RequestContext sends a product request through the SDK's signing, transport,
+// response-size and response-verification boundaries. It is intended for
+// products whose business adapter needs the original verified result while
+// keeping key material private to the SDK.
+func (c *Client) RequestContext(ctx context.Context, method, route string, params map[string]string, requireResponseSignature bool) (RequestEvidence, error) {
+	if ctx == nil || c == nil || !c.Configured() {
+		return RequestEvidence{}, ErrConfig
+	}
+	req, err := c.BuildRequest(ctx, method, route, params)
+	if err != nil {
+		return RequestEvidence{}, err
+	}
+	status, headers, raw, err := paywire.Do(c.httpClient, req, paywire.Limit)
+	if err != nil {
+		return RequestEvidence{}, err
+	}
+	if status != http.StatusOK {
+		return RequestEvidence{}, &HTTPError{StatusCode: status}
+	}
+	signatures := headers.Values("X-Yop-Sign")
+	if len(signatures) > 1 {
+		return RequestEvidence{}, gopay.VerifySignatureErr
+	}
+	if len(signatures) == 1 {
+		result, verifyErr := c.VerifyResponse(ctx, headers, raw)
+		if verifyErr != nil {
+			return RequestEvidence{}, verifyErr
+		}
+		return RequestEvidence{Result: result, RequestAuthenticated: c.AuthenticatedEndpoint(), ResponseSigned: true}, nil
+	}
+	if requireResponseSignature {
+		return RequestEvidence{}, gopay.VerifySignatureErr
+	}
+	result, decodeErr := decodeEnvelope(raw)
+	if decodeErr != nil {
+		return RequestEvidence{}, decodeErr
+	}
+	return RequestEvidence{Result: result, RequestAuthenticated: c.AuthenticatedEndpoint()}, nil
 }
 
 func (c *Client) execute(ctx context.Context, method, route string, params map[string]string) (json.RawMessage, error) {
