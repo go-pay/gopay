@@ -218,9 +218,29 @@ func (c *JoinClient) Refund(input BodyMap) (*RefundResponse, error) {
 // VerifyPayResultSign verifies only the legacy short form and never returns
 // a calculated signature for a failed verification.
 func VerifyPayResultSign(apiKey string, signType string, notifyRsp *JoinNotifyRequest) (ok bool, sign string) {
-
-	if apiKey == "" || notifyRsp == nil || signType != SignType_MD5 && signType != SignType_HMAC_SHA256 {
+	sign, err := buildPayResultSign(apiKey, signType, notifyRsp)
+	if err != nil {
 		return false, ""
+	}
+	ok = hmac.Equal([]byte(sign), []byte(strings.ToUpper(notifyRsp.Hmac)))
+	if !ok {
+		return false, ""
+	}
+	return true, sign
+}
+
+// BuildNotificationSignature creates the protocol signature for a legacy
+// short-form callback without exposing the client's API key.
+func (c *JoinClient) BuildNotificationSignature(notify *JoinNotifyRequest, signType string) (string, error) {
+	if !c.Configured() {
+		return "", ErrInput
+	}
+	return buildPayResultSign(c.apiKey, signType, notify)
+}
+
+func buildPayResultSign(apiKey string, signType string, notifyRsp *JoinNotifyRequest) (string, error) {
+	if apiKey == "" || notifyRsp == nil || signType != SignType_MD5 && signType != SignType_HMAC_SHA256 {
+		return "", ErrInput
 	}
 	body := make(BodyMap)
 	body.Set("r1_MerchantNo", notifyRsp.R1MerchantNo)
@@ -247,12 +267,7 @@ func VerifyPayResultSign(apiKey string, signType string, notifyRsp *JoinNotifyRe
 		hash.Write([]byte(signStr))
 		hashSign = hash.Sum(nil)
 	}
-	sign = strings.ToUpper(hex.EncodeToString(hashSign))
-	ok = hmac.Equal([]byte(sign), []byte(strings.ToUpper(notifyRsp.Hmac)))
-	if !ok {
-		sign = ""
-	}
-	return
+	return strings.ToUpper(hex.EncodeToString(hashSign)), nil
 }
 
 // ParseJoinNotifyResult parses only the legacy, short-form callback.
