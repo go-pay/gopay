@@ -84,6 +84,19 @@ func (c *JoinClient) VerifyPaymentEnvelope(raw []byte, kind string) (bool, strin
 	}
 }
 
+// VerifyBalanceResponse verifies a menu-108 account or advance balance
+// response without exposing the client's signing key to the caller.
+func (c *JoinClient) VerifyBalanceResponse(raw []byte, product string) (bool, string, error) {
+	switch product {
+	case "withdrawable":
+		return c.VerifyPaymentEnvelope(raw, "account")
+	case "receipt":
+		return c.VerifyPaymentEnvelope(raw, "advance")
+	default:
+		return false, "", ErrInput
+	}
+}
+
 // Logger is configured before concurrent use and receives only safe metadata.
 type Logger interface {
 	Printf(format string, args ...any)
