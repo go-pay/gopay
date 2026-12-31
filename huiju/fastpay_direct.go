@@ -113,7 +113,9 @@ type FastpayQueryReq struct {
 	JpOrderNo  string // jp_order_no 汇聚平台流水号(可空)
 }
 
-// Query 快捷支付订单查询(直接/协议共用)。
+// Query 按原下单时间查询，返回验签后的原始回执，不判定到账。
+// 仅按商户订单号定位时保留平台回显的时间，由调用方核对金额和订单。
+// 要求时间、金额及交易凭证同时匹配时使用 QueryFastpayDetail。
 func (c *FastpayClient) Query(req FastpayQueryReq) (*FastpayResp, error) {
 	if ValidateFastpayQuery(req) != nil {
 		return nil, ErrInput
@@ -123,7 +125,21 @@ func (c *FastpayClient) Query(req FastpayQueryReq) (*FastpayResp, error) {
 	}
 	putIf(biz, "mch_order_no", req.OrderNo)
 	putIf(biz, "jp_order_no", req.JpOrderNo)
-	return c.DoRequest(fastpayPathQuery, MethodFastpayQuery, "1.1", biz, "")
+	if req.OrderNo == "" || req.JpOrderNo != "" {
+		return c.DoRequest(fastpayPathQuery, MethodFastpayQuery, "1.1", biz, "")
+	}
+	// 发送的时间始终来自原单。低层查询不把回显时间替换成请求值。
+	r, err := c.protectedFor(c.context(), fastpayPathQuery, MethodFastpayQuery, "1.1", biz, nil, map[string]any{"mch_order_no": req.OrderNo})
+	if err != nil {
+		return nil, err
+	}
+	if v, ok := r.Data["org_mch_req_time"]; ok {
+		stamp, ok := v.(string)
+		if !ok || !fastpayTime(stamp) || r.Data["mch_order_no"] != req.OrderNo {
+			return nil, ErrIdentity
+		}
+	}
+	return r, nil
 }
 
 // FastpayRefundReq 快捷支付退款(fastPay.refund)。

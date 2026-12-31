@@ -153,3 +153,33 @@ func TestFastpayQueryRejectsUnacceptedEnvelope(t *testing.T) {
 		}
 	}
 }
+
+func TestFastpayQueryPreservesOriginalRequestAndSignedEcho(t *testing.T) {
+	f := newFixtureGateway(t)
+	const when = "2026-12-01 10:11:12"
+	req := FastpayQueryReq{OrderNo: "O", OrgReqTime: when}
+	different := strings.Replace(paymentDetail, "10:11:12", "10:11:13", 1)
+	newGateway := func(raw string) *FastpayClient {
+		return fastpayGateway(t, f, MethodFastpayQuery, "/query", "1.1", f.sign(t, raw, map[string]string{"resp_code": "SUCCESS"}), func(d map[string]string) {
+			if d["org_mch_req_time"] != when || d["mch_order_no"] != "O" {
+				t.Fatal("changed original query")
+			}
+		})
+	}
+	r, err := newGateway(different).Query(req)
+	if err != nil || r.Data["org_mch_req_time"] != "2026-12-01 10:11:13" || req.OrgReqTime != when {
+		t.Fatal("signed echo lost", err)
+	}
+	if detail, err := newGateway(different).QueryFastpayDetail(t.Context(), req, "1.20"); detail != nil || !errors.Is(err, ErrIdentity) {
+		t.Fatal("time mismatch accepted as full evidence")
+	}
+	for _, bad := range []string{
+		strings.Replace(different, `"O"`, `"OTHER"`, 1),
+		strings.Replace(different, "10:11:13", "25:00:00", 1),
+		strings.Replace(different, `"mch_order_no":"O",`, "", 1),
+	} {
+		if r, err := newGateway(bad).Query(req); r != nil || !errors.Is(err, ErrIdentity) {
+			t.Fatal("invalid signed response accepted")
+		}
+	}
+}
