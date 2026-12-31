@@ -62,3 +62,22 @@ func TestVerifierOnlyUsesPublicKey(t *testing.T) {
 		}
 	}
 }
+
+func TestNilVerifierRefusesAllEnvelopes(t *testing.T) {
+	var v *Verifier
+	if err := v.VerifyDataSignature([]byte("{}"), ""); err != ErrIdentity {
+		t.Fatal(err)
+	}
+	if r, err := v.VerifyResponse(nil); r != nil || err != ErrIdentity {
+		t.Fatal(err)
+	}
+	if r, err := v.VerifyResponseFor(nil, nil); r != nil || err != ErrIdentity {
+		t.Fatal(err)
+	}
+	if n, err := v.VerifyCallback(nil); n != nil || err != ErrIdentity {
+		t.Fatal(err)
+	}
+	if n, err := v.VerifyFormCallback(nil); n != nil || err != ErrIdentity {
+		t.Fatal(err)
+	}
+}

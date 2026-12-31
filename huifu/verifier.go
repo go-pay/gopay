@@ -31,26 +31,41 @@ func NewVerifier(cfg Config) (*Verifier, error) {
 
 // VerifyDataSignature 验证单个原始数据对象。
 func (v *Verifier) VerifyDataSignature(data []byte, sign string) error {
+	if v == nil {
+		return ErrIdentity
+	}
 	return v.client.VerifyDataSignature(data, sign)
 }
 
 // VerifyResponse 验证同步响应原文。
 func (v *Verifier) VerifyResponse(raw []byte) (*Response, error) {
+	if v == nil {
+		return nil, ErrIdentity
+	}
 	return v.client.VerifyResponse(raw)
 }
 
 // VerifyResponseFor 验证同步响应并核对请求回显。
 func (v *Verifier) VerifyResponseFor(request any, raw []byte) (*Response, error) {
+	if v == nil {
+		return nil, ErrIdentity
+	}
 	return v.client.VerifyResponseFor(request, raw)
 }
 
 // VerifyCallback 验证 notify_url 的 JSON 正文。
 func (v *Verifier) VerifyCallback(raw []byte) (*AsyncNotify, error) {
+	if v == nil {
+		return nil, ErrIdentity
+	}
 	return v.client.VerifyCallback(raw)
 }
 
 // VerifyFormCallback 验证 notify_url 的表单正文。
 func (v *Verifier) VerifyFormCallback(raw []byte) (*AsyncNotify, error) {
+	if v == nil {
+		return nil, ErrIdentity
+	}
 	return v.client.VerifyFormCallback(raw)
 }
 
