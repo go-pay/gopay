@@ -24,11 +24,15 @@ func TestValidateWithholdPayRejectsBadJSONAndIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	formatted := request
+	formatted.GoodsDesc = "Go 语言"
 	formatted.ExtendPayData = "{\n  \"goods_desc\": \"图书\"\n}"
 	if err := ValidateWithholdPayRequest(formatted); err != nil {
 		t.Fatalf("formatted extension JSON rejected: %v", err)
 	}
 	for _, bad := range []func(*WithholdPayRequest){
+		func(r *WithholdPayRequest) { r.GoodsDesc = " " },
+		func(r *WithholdPayRequest) { r.GoodsDesc = "Go\t语言" },
+		func(r *WithholdPayRequest) { r.GoodsDesc = "\xff" },
 		func(r *WithholdPayRequest) { r.TransAmt = "1.201" },
 		func(r *WithholdPayRequest) { r.NotifyUrl = "http://merchant.invalid/pay" },
 		func(r *WithholdPayRequest) { r.ExtendPayData = `[]` },
