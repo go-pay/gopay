@@ -22,7 +22,7 @@ func (c *Client) BuildRequest(ctx context.Context, path string, request any) (*h
 }
 
 func (c *Client) buildRequest(ctx context.Context, path string, request any) (*http.Request, map[string]any, error) {
-	if c == nil || c.keys == nil {
+	if c == nil || c.keys == nil || c.keys.private == nil && c.keys.sm2Private == nil {
 		return nil, nil, errors.New("汇付客户端未初始化")
 	}
 	if ctx == nil {

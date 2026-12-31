@@ -21,10 +21,10 @@ import (
 
 // 密钥仅在初始化时解析。签验过程不引用 BSPay 的全局日志或全局商户配置。
 type signKeys struct {
-	private    *rsa.PrivateKey
+	private    crypto.Signer
 	public     *rsa.PublicKey
 	encryption *rsa.PublicKey
-	sm2Private *sm2.PrivateKey
+	sm2Private crypto.Signer
 	sm2Public  *sm2.PublicKey
 }
 
@@ -111,7 +111,7 @@ func (c *Client) signContent(content string) (string, error) {
 		return hex.EncodeToString(sig), nil
 	}
 	digest := sha256.Sum256([]byte(content))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, c.keys.private, crypto.SHA256, digest[:])
+	sig, err := c.keys.private.Sign(rand.Reader, digest[:], crypto.SHA256)
 	if err != nil {
 		return "", errors.New("汇付RSA请求签名失败")
 	}
