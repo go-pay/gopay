@@ -30,6 +30,7 @@ type QuickbuckleQueryRequest = BsPaySdk.V2QuickbuckleQueryRequest
 type QuickbuckleApplyRequest = BsPaySdk.V3QuickbuckleApplyRequest
 type QuickbuckleConfirmRequest = BsPaySdk.V3QuickbuckleConfirmRequest
 type IndividualBasicDataRequest = BsPaySdk.V2UserBasicdataIndvRequest
+type BusiOpenRequest = BsPaySdk.V2UserBusiOpenRequest
 
 const (
 	JSPayPath               = BsPaySdk.V2_TRADE_PAYMENT_JSPAY
@@ -53,6 +54,7 @@ const (
 	QuickbuckleApplyPath    = BsPaySdk.V3_QUICKBUCKLE_APPLY
 	QuickbuckleConfirmPath  = BsPaySdk.V3_QUICKBUCKLE_CONFIRM
 	IndividualBasicDataPath = BsPaySdk.V2_USER_BASICDATA_INDV
+	BusiOpenPath            = BsPaySdk.V2_USER_BUSI_OPEN
 )
 
 // IsAccepted reports Huifu's normal successful response code in the decoded

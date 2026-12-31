@@ -41,3 +41,8 @@ func (c *Client) QuickpayPay(ctx context.Context, req QuickpayPayRequest) (*Resp
 func (c *Client) IndividualBasicData(ctx context.Context, req IndividualBasicDataRequest) (*Response, error) {
 	return c.Execute(ctx, IndividualBasicDataPath, req)
 }
+
+// BusiOpen 调用汇付用户业务开通接口。huifu_id 为用户号，upper_huifu_id 为上级商户号。
+func (c *Client) BusiOpen(ctx context.Context, req BusiOpenRequest) (*Response, error) {
+	return c.Execute(ctx, BusiOpenPath, req)
+}

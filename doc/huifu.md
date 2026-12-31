@@ -70,6 +70,12 @@ result, err := client.JSPay(ctx, huifu.JSPayRequest{
 
 网络超时或受理状态不明确时，不能盲目重发支付、退款或关单。应使用原请求号查单，并由业务层决定后续状态。
 
+## 用户开户与业务开通
+
+`IndividualBasicData(ctx, IndividualBasicDataRequest)` 提交个人用户基本资料，`BusiOpen(ctx, BusiOpenRequest)` 为已有用户开通业务。两者使用不同的请求流水。开通时，`HuifuId` 指向已开户的用户，`UpperHuifuId` 指向上级渠道商或商户，系统号保留在外层 `sys_id`。配置了 `Config.HuifuID` 的客户端只允许操作该身份。
+
+按[官方用户业务开通示例](https://github.com/huifurepo/bspay-go-sdk/blob/v1.0.36/ut/demo/V2UserBusiOpenRequestDemo/v2_user_busi_open_request_demo.go)传递选用产品的参数。结算卡信息通过 `ExtendInfos["card_info"]` 传入 JSON 字符串。不要把卡号、证件号平铺到请求顶层或写入日志。签约人、结算配置、电子回单等条件以签约产品为准。只在验签成功后读取 `Response.Data`，还需核对业务码和所申请业务的回执。
+
 ## V4 聚合交易
 
 ```go
