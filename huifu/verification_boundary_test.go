@@ -56,6 +56,9 @@ func TestUninitializedAndInvalidIdentity(t *testing.T) {
 		t.Fatal("nil client verified a callback")
 	}
 	f := newResponseFixture(t)
+	if err := f.VerifyDataSignature([]byte("{"), "invalid"); err == nil {
+		t.Fatal("invalid JSON accepted")
+	}
 	if _, err := f.WithHttpClient(nil); err == nil {
 		t.Fatal("nil transport accepted")
 	}
@@ -153,5 +156,30 @@ func TestTradeFailureBoundaries(t *testing.T) {
 	copyClient.baseURL = "https://%"
 	if r, err := copyClient.BuildRequest(t.Context(), JSPayPath, map[string]any{"req_seq_id": "R"}); r != nil || err == nil {
 		t.Fatal("invalid endpoint")
+	}
+}
+
+// Escaping U+2028 in a JSON string doubles its byte length. The original
+// message fits the limit, while the normalized form must be rejected.
+func TestEncodingExpansionLimits(t *testing.T) {
+	f := newResponseFixture(t)
+	payload := json.RawMessage(`{"value":"` + strings.Repeat("\u2028", MaxRequestBody/6+1) + `"}`)
+	if len(payload) > MaxRequestBody {
+		t.Fatal("fixture already exceeds limit")
+	}
+	if r, err := f.BuildRequest(t.Context(), JSPayPath, payload); r != nil || err == nil {
+		t.Fatal("oversized normalized request")
+	}
+	if _, err := sortedResponse(payload); err == nil {
+		t.Fatal("oversized normalized response")
+	}
+	if _, err := normalizedResponseString(json.RawMessage(`"unterminated`)); err == nil {
+		t.Fatal("invalid string accepted")
+	}
+	if _, err := callbackForm([]byte("resp_data=" + strings.Repeat("\x00", MaxResponseBody/6+1))); err == nil {
+		t.Fatal("oversized expanded form")
+	}
+	if r, err := f.VerifyResponse(f.reply(t, `{"resp_code":"00000000"}`)); r == nil || err != nil {
+		t.Fatal("valid request after refusal", err)
 	}
 }

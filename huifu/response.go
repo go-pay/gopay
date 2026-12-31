@@ -1,7 +1,6 @@
 package huifu
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -72,19 +71,18 @@ func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
 }
 
 func (c *Client) signedData(raw []byte, sign, mode string) (map[string]any, error) {
+	// 在同一次解码中检查重复字段、大小限制和金额字面量。验签仍使用原始字节。
+	var data map[string]any
+	if err := paywire.DecodeObject(raw, MaxResponseBody, &data); err != nil {
+		return nil, &SignatureError{Message: "data JSON不合法"}
+	}
 	if mode == ResponseSignSorted {
 		source, err := sortedResponse(raw)
 		if err != nil || !c.verifyContent(sign, string(source)) {
 			return nil, &SignatureError{Message: "同步data排序验签失败"}
 		}
-	} else if err := c.VerifyDataSignature(raw, sign); err != nil {
+	} else if err := c.verifyRawData(raw, sign); err != nil {
 		return nil, err
-	}
-	var data map[string]any
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	if err := d.Decode(&data); err != nil {
-		return nil, paywire.ErrMessage
 	}
 	for key, v := range data {
 		name := strings.ToLower(key)

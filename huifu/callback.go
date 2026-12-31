@@ -70,7 +70,8 @@ func callbackForm(raw []byte) (map[string]json.RawMessage, error) {
 	}
 	m := make(map[string]json.RawMessage, len(fields))
 	for k, values := range fields {
-		b, err := json.Marshal(values[0])
+		// 表单中的控制字符转成 JSON 后会膨胀，编码后仍须遵守报文上限。
+		b, err := encodeJSON(values[0])
 		if err != nil {
 			return nil, paywire.ErrMessage
 		}

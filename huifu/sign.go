@@ -18,11 +18,7 @@ func sortedResponse(raw []byte) ([]byte, error) {
 			return nil, paywire.ErrMessage
 		}
 		if value[0] == '"' {
-			var s string
-			if json.Unmarshal(value, &s) != nil {
-				return nil, paywire.ErrMessage
-			}
-			encoded, err := encodeJSON(s)
+			encoded, err := normalizedResponseString(value)
 			if err != nil {
 				return nil, err
 			}
@@ -31,4 +27,13 @@ func sortedResponse(raw []byte) ([]byte, error) {
 	}
 	// encoding/json 以字符串的字典序输出 map 的键。输入字段名已限制为 ASCII。
 	return encodeJSON(fields)
+}
+
+// normalizedResponseString 只处理最外层字符串，保留内嵌 JSON 的顺序和空格。
+func normalizedResponseString(raw json.RawMessage) ([]byte, error) {
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return nil, paywire.ErrMessage
+	}
+	return encodeJSON(s)
 }

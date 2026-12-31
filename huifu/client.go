@@ -219,6 +219,11 @@ func (c *Client) VerifyDataSignature(data []byte, sign string) error {
 	if err := paywire.Object(data, MaxResponseBody); err != nil {
 		return &SignatureError{Message: "data JSON不合法"}
 	}
+	return c.verifyRawData(data, sign)
+}
+
+// verifyRawData 仅用于已完成 JSON 结构检查的原始字节。
+func (c *Client) verifyRawData(data []byte, sign string) error {
 	if c.verifyContent(sign, string(data)) {
 		return nil
 	}
