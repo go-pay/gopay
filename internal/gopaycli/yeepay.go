@@ -178,17 +178,7 @@ func prepareYeePay(c *call) error {
 			if err != nil {
 				return evidence{}, err
 			}
-			var v struct{ UniqueOrderNo, CashierURL, PrePayTn, Code string }
-			if json.Unmarshal(raw, &v) != nil {
-				return evidence{}, yeepay.ErrIdentity
-			}
-			ev := yeeReceipt(v.Code, "", v.UniqueOrderNo)
-			if c.name == "yeepay cashier-order" {
-				ev.launch = map[string]string{"cashierUrl": v.CashierURL}
-			} else {
-				ev.launch = map[string]string{"prePayTn": v.PrePayTn}
-			}
-			return ev, nil
+			return yeeOrderReceipt(c.name, raw)
 		case "yeepay order-query":
 			v, err := client.QueryOrderDetail(ctx, c.Reference, c.Amount)
 			if err != nil {
@@ -243,6 +233,24 @@ func prepareYeePay(c *call) error {
 		return evidence{}, yeepay.ErrInput
 	}
 	return nil
+}
+
+// Only the launch field for the requested product belongs in the private receipt.
+func yeeOrderReceipt(name string, raw json.RawMessage) (evidence, error) {
+	var v struct{ UniqueOrderNo, CashierURL, PrePayTn, Code string }
+	if json.Unmarshal(raw, &v) != nil || v.Code != yeepay.YeepaySuccessCode || strings.TrimSpace(v.UniqueOrderNo) == "" {
+		return evidence{}, yeepay.ErrIdentity
+	}
+	ev := yeeReceipt(v.Code, "", v.UniqueOrderNo)
+	switch {
+	case name == "yeepay cashier-order" && strings.TrimSpace(v.CashierURL) != "":
+		ev.launch = map[string]string{"cashierUrl": v.CashierURL}
+	case name == "yeepay aggregate-prepay" && strings.TrimSpace(v.PrePayTn) != "":
+		ev.launch = map[string]string{"prePayTn": v.PrePayTn}
+	default:
+		return evidence{}, yeepay.ErrIdentity
+	}
+	return ev, nil
 }
 
 func yeeReceipt(code, status, tx string) evidence {
