@@ -4,9 +4,11 @@ package paytest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/go-pay/gopay/internal/paywire"
@@ -69,76 +71,87 @@ func Reply(r *http.Request, body string) *http.Response {
 // RunQuery 使用临时凭据，逐项验证成功、待处理、失败、证据错配及网络结果不明。
 func RunQuery(t *testing.T, c Contract) {
 	t.Helper()
-	if c.Lookup == nil || c.Respond == nil || c.OtherAmount == "" || c.OtherAmount == c.Original.Amount || c.Pending == "" || c.Failed == "" {
-		t.Fatal("incomplete query template")
-	}
-	for _, scenario := range scenarios(c) {
-		t.Run(scenario.name, func(t *testing.T) {
-			in := Case{Query: c.Original}
-			if scenario.change != nil {
-				scenario.change(&in)
-			}
-			calls := 0
-			client := &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
-				calls++
-				if calls != 1 {
-					t.Fatal("unexpected retry or redirect")
-				}
-				switch scenario.name {
-				case "redirect":
-					r := Reply(req, "private-provider-body")
-					r.StatusCode = http.StatusTemporaryRedirect
-					r.Header.Set("Location", "https://redirect.invalid/payment")
-					return r, nil
-				case "oversized":
-					return Reply(req, strings.Repeat("x", 4<<20+1)), nil
-				case "HTTP failure":
-					r := Reply(req, "private-provider-body")
-					r.StatusCode = http.StatusBadGateway
-					return r, nil
-				case "timeout":
-					return nil, context.DeadlineExceeded
-				case "transport error":
-					return nil, errors.New("private-network-description")
-				default:
-					return c.Respond(t, req, in), nil
-				}
-			})}
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			expectedCalls := 1
-			if scenario.name == "canceled" {
-				cancel()
-				expectedCalls = 0
-			}
-			result, err := c.Lookup(ctx, client)
-			if calls != expectedCalls {
-				t.Fatalf("dispatched %d times, expected %d", calls, expectedCalls)
-			}
-			if scenario.accept {
-				if err != nil || result == nil || *result != in.Query {
-					t.Fatal("valid signed result lost or unexpected field changed")
-				}
-				return
-			}
-			if err == nil || result != nil {
-				t.Fatal("unconfirmed order returned as usable")
-			}
-			if strings.Contains(err.Error(), "private-") || strings.Contains(err.Error(), "redirect.invalid") {
-				t.Fatal("error included gateway data")
-			}
-			if scenario.name == "oversized" && !errors.Is(err, paywire.ErrTooLarge) {
-				t.Fatal("missing response size limit")
-			}
-			if scenario.name == "transport error" && !errors.Is(err, paywire.ErrTransport) {
-				t.Fatal("missing transport error classification")
-			}
-			if scenario.name == "canceled" && !errors.Is(err, context.Canceled) {
-				t.Fatal("cancellation not propagated")
-			}
-			if scenario.name == "timeout" && !errors.Is(err, context.DeadlineExceeded) {
-				t.Fatal("timeout not propagated")
-			}
+	requireNoError(t, c.validate())
+	for _, trial := range scenarios(c) {
+		t.Run(trial.name, func(t *testing.T) {
+			requireNoError(t, runQueryCase(t, c, trial))
 		})
 	}
+}
+
+func (c Contract) validate() error {
+	if c.Lookup == nil || c.Respond == nil || c.OtherAmount == "" || c.OtherAmount == c.Original.Amount || c.Pending == "" || c.Failed == "" {
+		return errors.New("incomplete query template")
+	}
+	return nil
+}
+
+// Keep fixture diagnostics separate from the test runner so faulty provider
+// adapters can be checked without exposing their raw responses.
+func runQueryCase(t *testing.T, c Contract, scenario scenario) error {
+	in := Case{Query: c.Original}
+	if scenario.change != nil {
+		scenario.change(&in)
+	}
+	var calls atomic.Int32
+	client := &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
+		if calls.Add(1) != 1 {
+			return nil, errors.New("unexpected retry or redirect")
+		}
+		switch scenario.name {
+		case "redirect":
+			r := Reply(req, "private-provider-body")
+			r.StatusCode = http.StatusTemporaryRedirect
+			r.Header.Set("Location", "https://redirect.invalid/payment")
+			return r, nil
+		case "oversized":
+			return Reply(req, strings.Repeat("x", 4<<20+1)), nil
+		case "HTTP failure":
+			r := Reply(req, "private-provider-body")
+			r.StatusCode = http.StatusBadGateway
+			return r, nil
+		case "timeout":
+			return nil, context.DeadlineExceeded
+		case "transport error":
+			return nil, errors.New("private-network-description")
+		default:
+			return c.Respond(t, req, in), nil
+		}
+	})}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	expectedCalls := int32(1)
+	if scenario.name == "canceled" {
+		cancel()
+		expectedCalls = 0
+	}
+	result, err := c.Lookup(ctx, client)
+	if n := calls.Load(); n != expectedCalls {
+		return fmt.Errorf("dispatched %d times, expected %d", n, expectedCalls)
+	}
+	if scenario.accept {
+		if err != nil || result == nil || *result != in.Query {
+			return errors.New("valid signed result lost or unexpected field changed")
+		}
+		return nil
+	}
+	if err == nil || result != nil {
+		return errors.New("unconfirmed order returned as usable")
+	}
+	if strings.Contains(err.Error(), "private-") || strings.Contains(err.Error(), "redirect.invalid") {
+		return errors.New("error included gateway data")
+	}
+	if scenario.name == "oversized" && !errors.Is(err, paywire.ErrTooLarge) {
+		return errors.New("missing response size limit")
+	}
+	if scenario.name == "transport error" && !errors.Is(err, paywire.ErrTransport) {
+		return errors.New("missing transport error classification")
+	}
+	if scenario.name == "canceled" && !errors.Is(err, context.Canceled) {
+		return errors.New("cancellation not propagated")
+	}
+	if scenario.name == "timeout" && !errors.Is(err, context.DeadlineExceeded) {
+		return errors.New("timeout not propagated")
+	}
+	return nil
 }
