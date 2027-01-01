@@ -125,14 +125,14 @@ func (c *Client) QueryAccountBalances(ctx context.Context) (*AccountBalances, er
 		return nil, err
 	}
 	var r AccountBalances
-	if json.Unmarshal(raw, &r) != nil || len(r.AccountInfoList) == 0 || r.TotalAccountBalance != "" && !accountAmount.MatchString(r.TotalAccountBalance.String()) {
+	if json.Unmarshal(raw, &r) != nil || r.TotalAccountBalance != "" && !accountAmount.MatchString(r.TotalAccountBalance.String()) {
 		return nil, ErrIdentity
 	}
 	var view struct {
 		Accounts []map[string]json.RawMessage `json:"accountInfoList"`
 	}
-	if json.Unmarshal(raw, &view) != nil || len(view.Accounts) != len(r.AccountInfoList) {
-		return nil, paywire.ErrMessage
+	if json.Unmarshal(raw, &view) != nil || len(view.Accounts) == 0 || len(view.Accounts) != len(r.AccountInfoList) {
+		return nil, ErrIdentity
 	}
 	seen := make(map[string]bool)
 	for i, v := range r.AccountInfoList {
