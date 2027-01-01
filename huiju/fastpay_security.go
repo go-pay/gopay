@@ -54,7 +54,7 @@ func (c *FastpayClient) keyService() FastpaySecurity {
 }
 
 func (s localSecurity) SealFastpay(ctx context.Context, method, version string, data map[string]any, sensitive map[string]string) (map[string]string, error) {
-	if ctx == nil {
+	if ctx == nil || s.client == nil {
 		return nil, ErrInput
 	}
 	if err := ctx.Err(); err != nil {
@@ -70,7 +70,7 @@ func (s localSecurity) SealFastpay(ctx context.Context, method, version string, 
 			return nil, ErrInput
 		}
 		var err error
-		key, err = randAlnum(16)
+		key, err = s.client.randAlnum(16)
 		if err != nil {
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func (s localSecurity) SealFastpay(ctx context.Context, method, version string, 
 			if value == "" {
 				continue
 			}
-			v[k], err = AesECBEncrypt(value, key)
+			v[k], err = sealFastpayText(value, key)
 			if err != nil {
 				return nil, err
 			}
@@ -90,8 +90,15 @@ func (s localSecurity) SealFastpay(ctx context.Context, method, version string, 
 	return s.client.buildSignedParams(method, version, v, key)
 }
 
+func sealFastpayText(value, key string) (string, error) {
+	if !utf8.ValidString(value) || len(value) > maxGatewayBody {
+		return "", ErrInput
+	}
+	return AesECBEncrypt(value, key)
+}
+
 func (s localSecurity) VerifyFastpay(ctx context.Context, m map[string]string) error {
-	if ctx == nil || ctx.Err() != nil || m["mch_no"] != s.client.MchNo || m["sign_type"] != s.client.signatureType() || !s.client.verifyMessage(FastpaySignString(m), m["sign"]) {
+	if ctx == nil || s.client == nil || ctx.Err() != nil || m["mch_no"] != s.client.MchNo || m["sign_type"] != s.client.signatureType() || !s.client.verifyMessage(FastpaySignString(m), m["sign"]) {
 		return gopay.VerifySignatureErr
 	}
 	return nil
@@ -135,12 +142,12 @@ func (c *FastpayClient) DecryptFields(ctx context.Context, wire []byte, fields .
 	if len(fields) == 0 {
 		return nil, ErrInput
 	}
-	if _, err := c.verified(ctx, wire); err != nil {
+	m, err := c.verifiedFields(ctx, wire)
+	if err != nil {
 		return nil, err
 	}
-	var m map[string]string
-	if json.Unmarshal(wire, &m) != nil {
-		return nil, paywire.ErrMessage
+	if err := paywire.Object([]byte(m["data"]), maxGatewayBody); err != nil {
+		return nil, err
 	}
 	values, err := c.keyService().OpenFields(ctx, m, fields)
 	if err != nil {

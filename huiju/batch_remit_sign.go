@@ -58,7 +58,7 @@ func (s localSecurity) SealBatchRemit(ctx context.Context, req BatchRemitRequest
 	if err := req.validate(); err != nil {
 		return nil, err
 	}
-	key, err := randAlnum(16)
+	key, err := s.client.randAlnum(16)
 	if err != nil {
 		return nil, gopay.SignatureErr
 	}

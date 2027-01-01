@@ -184,11 +184,11 @@ func (c *FastpayClient) VerifyBatchRemitNotify(ctx context.Context, raw []byte, 
 func (c *FastpayClient) batchRemitData(req BatchRemitRequest, key string) (map[string]any, error) {
 	details := make([]map[string]any, 0, len(req.Details))
 	for _, d := range req.Details {
-		account, err := AesECBEncrypt(d.ReceiverAccountNo, key)
+		account, err := sealFastpayText(d.ReceiverAccountNo, key)
 		if err != nil {
 			return nil, err
 		}
-		name, err := AesECBEncrypt(d.ReceiverName, key)
+		name, err := sealFastpayText(d.ReceiverName, key)
 		if err != nil {
 			return nil, err
 		}

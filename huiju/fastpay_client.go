@@ -23,13 +23,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/internal/paywire"
+	"io"
 	"maps"
-	"math/big"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/go-pay/gopay"
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 // FastpayBaseURL 快捷支付家族网关(网银/快捷协议/快捷直接共用域名,path 各异)。
@@ -45,6 +46,7 @@ type FastpayClient struct {
 	httpClient  *http.Client
 	requestCtx  context.Context
 	signType    string
+	entropy     io.Reader
 	// NotifyURL 异步通知回调地址(公网),由 init 从配置注入;快捷直接支付未显式传 callback_url 时用它兜底。
 	// 后端权威设置(不信前端),确保汇聚把支付结果 POST 回我们的 /pay/huijuFastpay/notify 触发入账。
 	NotifyURL string
@@ -110,7 +112,7 @@ func (c *FastpayClient) signMessage(data string) (string, error) {
 	if c.signatureType() == "2" {
 		return RsaSignMD5(data, c.priv)
 	}
-	if c.priv == nil {
+	if c.priv == nil || c.priv.N == nil || c.priv.D == nil {
 		return "", ErrInput
 	}
 	digest := sha512.Sum512([]byte(data))
@@ -119,7 +121,7 @@ func (c *FastpayClient) signMessage(data string) (string, error) {
 }
 
 func (c *FastpayClient) verifyMessage(data, encoded string) bool {
-	if c.platformPub == nil {
+	if c.platformPub == nil || c.platformPub.N == nil {
 		return false
 	}
 	if c.signatureType() == "2" {
@@ -172,7 +174,7 @@ func (c *FastpayClient) buildSignedParams(method, version string, bizData map[st
 	if err != nil {
 		return nil, fmt.Errorf("data 序列化失败: %w", err)
 	}
-	rnd, err := randAlnum(32)
+	rnd, err := c.randAlnum(32)
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +379,10 @@ func (c *FastpayClient) doSigned(req *http.Request, method string, biz map[strin
 func (c *FastpayClient) parseAndVerify(raw []byte) (*FastpayResp, error) {
 	return c.verified(c.context(), raw)
 }
-func (c *FastpayClient) verified(ctx context.Context, raw []byte) (*FastpayResp, error) {
+
+// verifiedFields normalizes sign_type once, before signature verification.
+// The signed data string stays intact, including its escaping and monetary scale.
+func (c *FastpayClient) verifiedFields(ctx context.Context, raw []byte) (map[string]string, error) {
 	if ctx == nil || c == nil || c.MchNo == "" {
 		return nil, ErrInput
 	}
@@ -409,6 +414,17 @@ func (c *FastpayClient) verified(ctx context.Context, raw []byte) (*FastpayResp,
 			return nil, ctx.Err()
 		}
 		return nil, gopay.VerifySignatureErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return params, nil
+}
+
+func (c *FastpayClient) verified(ctx context.Context, raw []byte) (*FastpayResp, error) {
+	params, err := c.verifiedFields(ctx, raw)
+	if err != nil {
+		return nil, err
 	}
 	r := &FastpayResp{Method: params["method"], RespCode: params["resp_code"], BizCode: params["biz_code"], BizMsg: params["biz_msg"], DataRaw: params["data"], Raw: string(raw)}
 	if r.DataRaw != "" && r.DataRaw != "null" {
@@ -456,20 +472,25 @@ func marshalNoEscape(v interface{}) (string, error) {
 	if err := enc.Encode(v); err != nil {
 		return "", err
 	}
+	// Encoder adds a newline that is not sent. The escaped outer envelope
+	// can be larger than the signed data inside it.
+	if buf.Len()-1 > maxGatewayBody {
+		return "", paywire.ErrTooLarge
+	}
 	return string(bytes.TrimRight(buf.Bytes(), "\n")), nil
 }
 
 const fastpayAlnum = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 // randAlnum 生成 n 位随机字母数字串(crypto/rand,非内存伪随机)。
-func randAlnum(n int) (string, error) {
-	b := make([]byte, n)
-	for i := range b {
-		idx, err := rand.Int(rand.Reader, big.NewInt(int64(len(fastpayAlnum))))
-		if err != nil {
-			return "", err
-		}
-		b[i] = fastpayAlnum[idx.Int64()]
+func (c *FastpayClient) randAlnum(n int) (string, error) {
+	reader := c.entropy
+	if reader == nil {
+		reader = rand.Reader
 	}
-	return string(b), nil
+	value := randomString(reader, n)
+	if value == "" {
+		return "", gopay.SignatureErr
+	}
+	return value, nil
 }
