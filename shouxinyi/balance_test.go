@@ -126,6 +126,10 @@ func TestAccountSnapshot(t *testing.T) {
 	if _, err := c.QueryAccountSnapshot(t.Context(), x); !errors.Is(err, gopay.VerifySignatureErr) {
 		t.Error("unsigned snapshot")
 	}
+	body, key = f.reply(t, strings.Replace(raw, "-20", "true", 1), strings.Replace(src, "-20", "true", 1))
+	if got, err := c.QueryAccountSnapshot(t.Context(), x); got != nil || err == nil {
+		t.Fatal("signed boolean treated as a balance")
+	}
 }
 
 func TestTransferBalance(t *testing.T) {
