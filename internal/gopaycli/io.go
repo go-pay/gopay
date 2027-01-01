@@ -59,23 +59,32 @@ func validEvidence(v evidence) bool {
 }
 
 func (r runner) read(path string, limit int) ([]byte, error) {
-	in := r.in
 	if path != "-" {
-		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > int64(limit) {
-			return nil, invalid("invalid input file")
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			return nil, invalid("unreadable input file")
-		}
-		defer f.Close()
-		actual, err := f.Stat()
-		if err != nil || !os.SameFile(info, actual) {
-			return nil, invalid("input file changed")
-		}
-		in = f
+		return readRegular(path, limit, os.Lstat, os.Open)
 	}
+	return readBounded(r.in, limit)
+}
+
+// Input paths and receipt names use the same identity checks. A receipt's
+// lookup and open must both stay relative to its original os.Root.
+func readRegular(path string, limit int, lstat func(string) (os.FileInfo, error), open func(string) (*os.File, error)) ([]byte, error) {
+	info, err := lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > int64(limit) {
+		return nil, invalid("invalid input file")
+	}
+	f, err := open(path)
+	if err != nil {
+		return nil, invalid("unreadable input file")
+	}
+	defer f.Close()
+	actual, err := f.Stat()
+	if err != nil || !os.SameFile(info, actual) {
+		return nil, invalid("input file changed")
+	}
+	return readBounded(f, limit)
+}
+
+func readBounded(in io.Reader, limit int) ([]byte, error) {
 	if in == nil {
 		return nil, invalid("missing input")
 	}
@@ -266,7 +275,17 @@ func reserve(dir string, c *call) error {
 	if len(names) == 1 && c.afterFace(root, names[0]) {
 		names[0] += ".after-face"
 	}
-	digest := c.digest() + "\n"
+	return reserveFiles(root, names, c.digest()+"\n")
+}
+
+type reservationRoot interface {
+	OpenFile(string, int, os.FileMode) (*os.File, error)
+	Lstat(string) (os.FileInfo, error)
+	Remove(string) error
+	Open(string) (*os.File, error)
+}
+
+func reserveFiles(root reservationRoot, names []string, digest string) error {
 	type entry struct {
 		name string
 		info os.FileInfo
@@ -299,15 +318,15 @@ func reserve(dir string, c *call) error {
 		owned = append(owned, entry{name, info})
 	}
 	// 文件同步完成才允许发送。进程中断、磁盘异常及网络结果不明都保留现有记录。
+	var syncErr error
 	if runtime.GOOS != "windows" {
 		d, err := root.Open(".")
 		if err != nil {
 			return err
 		}
-		defer d.Close()
-		return d.Sync()
+		syncErr = errors.Join(d.Sync(), d.Close())
 	}
-	return nil
+	return syncErr
 }
 
 // 限制一次命令最多进入一次 RoundTrip，不把敏感信息交给其他地址。

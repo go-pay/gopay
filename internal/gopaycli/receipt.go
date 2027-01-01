@@ -25,7 +25,7 @@ func recordReceipt(dir string, c *call, receipt map[string]string) error {
 	defer root.Close()
 	name := c.reservationName(reference{c.scope, c.Reference})
 	digest := c.digest()
-	if !recordedDigest(root, name, digest) {
+	if len(receipt) == 0 || !recordedDigest(root, name, digest) {
 		return errors.New("missing original reservation")
 	}
 	receipt["plan_digest"] = digest
@@ -47,19 +47,6 @@ func writeDigest(root *os.Root, name, digest string) error {
 }
 
 func recordedDigest(root *os.Root, name, digest string) bool {
-	info, err := root.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(digest)+1) {
-		return false
-	}
-	f, err := root.Open(name)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	actual, err := f.Stat()
-	if err != nil || !os.SameFile(info, actual) {
-		return false
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, int64(len(digest)+2)))
+	raw, err := readRegular(name, len(digest)+1, root.Lstat, root.Open)
 	return err == nil && string(raw) == digest+"\n"
 }
