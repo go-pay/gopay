@@ -50,3 +50,23 @@ func TestAggregateCloseOriginalSignedRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestAggregateCloseWithTradeUsesTradeRTForUnionPay(t *testing.T) {
+	c := New("M", "fixture", true)
+	c.SetHTTPClient(&http.Client{Transport: queryFixtureTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != "https://trade.joinpay.com/tradeRt/closeOrder" || r.ParseForm() != nil {
+			t.Fatal("unexpected close request")
+		}
+		if r.FormValue("p3_FrpCode") != TradeType_Unionpay_Cashier || r.FormValue("p4_TrxNo") != "JP123" || r.FormValue("hmac") != orderQueryDigest("1.0MORDERUNIONPAY_SYTJP123fixture") {
+			t.Fatal("wrong trade close identity")
+		}
+		data := `{"r0_Version":"1.0","r1_MerchantNo":"M","r2_OrderNo":"ORDER","r3_FrpCode":"UNIONPAY_SYT","ra_Code":"100","rb_CodeMsg":"accepted","hmac":"` + orderQueryDigest("1.0MORDERUNIONPAY_SYT100acceptedfixture") + `"}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(data))}, nil
+	})})
+	if err := c.AggregateCloseWithTrade(context.Background(), "ORDER", TradeType_Unionpay_Cashier, "JP123"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AggregateCloseWithTrade(context.Background(), "ORDER", TradeType_Unionpay_Cashier, ""); err == nil {
+		t.Fatal("empty platform trade accepted")
+	}
+}
