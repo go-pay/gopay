@@ -41,12 +41,12 @@ func rechargeText(value string, limit int) bool {
 
 // Validate 按充值方式校验扩展字段。个人和企业网银使用 redirectUrl，银行扣款按银行选取参数。
 func (r RechargeRequest) Validate() error {
-	_, err := r.extension()
+	_, err := r.payload("", "")
 	return err
 }
 
 func (r RechargeRequest) extension() (string, error) {
-	if !validPayoutID(r.RequestNo) || !validAmount(r.Amount) || len(r.Amount) > 1 && r.Amount[0] == '0' && r.Amount[1] != '.' ||
+	if !validPayoutID(r.RequestNo) || !validAmount(r.Amount) ||
 		r.AccountType != "" && !rechargeAccount(r.AccountType) || r.FeeType != "" && r.FeeType != "OUTER" && r.FeeType != "INTER" ||
 		r.NotifyURL != "" && !callbackURL(r.NotifyURL) || !rechargeText(r.Remark, 128) || !rechargeText(r.MacAddress, 64) {
 		return "", ErrInput
@@ -100,11 +100,20 @@ func (c *Client) BuildRechargeRequest(ctx context.Context, r RechargeRequest) (*
 	if !c.accountConfigured() {
 		return nil, ErrConfig
 	}
+	b, err := r.payload(c.MerchantNo, c.ParentMerchantNo)
+	if err != nil {
+		return nil, err
+	}
+	return c.BuildJSONRequest(ctx, rechargePath, b)
+}
+
+// Validate and BuildRechargeRequest use the same JSON number and extension encoding.
+func (r RechargeRequest) payload(merchant, parent string) ([]byte, error) {
 	key, err := r.extension()
 	if err != nil {
 		return nil, err
 	}
-	fields := gopay.BodyMap{"merchantNo": c.MerchantNo, "parentMerchantNo": c.ParentMerchantNo, "requestNo": r.RequestNo,
+	fields := gopay.BodyMap{"merchantNo": merchant, "parentMerchantNo": parent, "requestNo": r.RequestNo,
 		"amount": json.Number(r.Amount), "payType": r.PayType}
 	for k, v := range map[string]string{"accountType": r.AccountType, "feeType": r.FeeType, "remark": r.Remark, "notifyUrl": r.NotifyURL, "macAddress": r.MacAddress} {
 		if v != "" {
@@ -118,7 +127,7 @@ func (c *Client) BuildRechargeRequest(ctx context.Context, r RechargeRequest) (*
 	if err != nil {
 		return nil, ErrInput
 	}
-	return c.BuildJSONRequest(ctx, rechargePath, b)
+	return b, nil
 }
 
 // Recharge 使用多种支付方式的 JSON 接口下单一次。PAY_SUCCESS 仍需查证充值入账结果。

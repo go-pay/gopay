@@ -261,3 +261,23 @@ func TestRechargeNotification(t *testing.T) {
 		}
 	}
 }
+
+func TestRechargeInvalidJSONAmount(t *testing.T) {
+	signer := &offlineService{}
+	c, err := NewClientWithSecurity(Config{AppKey: "a", MerchantNo: "m"}, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"01.23", "00.10", "0.00", "1.200", "1e2", "-1.00"} {
+		order := RechargeRequest{RequestNo: "R", Amount: value, PayType: RechargeBankTransfer}
+		if !errors.Is(order.Validate(), ErrInput) {
+			t.Fatal("invalid recharge number accepted")
+		}
+		if got, err := c.BuildRechargeRequest(t.Context(), order); got != nil || !errors.Is(err, ErrInput) {
+			t.Fatal("signed invalid amount", err)
+		}
+	}
+	if signer.called != 0 {
+		t.Fatal("signed an invalid amount")
+	}
+}
