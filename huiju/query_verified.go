@@ -254,6 +254,18 @@ func (c *JoinClient) verifyAggregate(ctx context.Context, op string, body []byte
 	if out["r1_MerchantNo"] != c.MerchantNo {
 		return nil, ErrIdentity
 	}
+	// A later decode into a Go struct would accept differently cased names
+	// that were not present in the protocol's ordered signature fields.
+	for key := range m {
+		if _, signed := out[key]; signed || key == "hmac" {
+			continue
+		}
+		for _, field := range fields {
+			if key != field && strings.EqualFold(key, field) {
+				return nil, paywire.ErrMessage
+			}
+		}
+	}
 	if err := c.aggregate.VerifyAggregate(ctx, c.MerchantNo, op, values.String(), signature); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

@@ -418,6 +418,10 @@ func (c *JoinClient) legacyFormWithSigner(endpoint string, input BodyMap, fields
 	} else if m["r2_OrderNo"] != b.Get("p2_OrderNo") {
 		return nil, ErrIdentity
 	}
+	if endpoint == joinURL_UniPayApi && (m["r0_Version"] != "2.6" && m["r0_Version"] != "1.0" ||
+		b.Get("p7_Mp") != "" && m["r5_Mp"] != b.Get("p7_Mp")) {
+		return nil, ErrIdentity
+	}
 	return raw, nil
 }
 

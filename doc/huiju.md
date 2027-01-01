@@ -34,6 +34,8 @@ prepay, err := client.AggregatePrepay(ctx, huiju.BodyMap{
 
 旧 `.action` 入口的签名和响应字段独立于 `tradeRt`。`UniPayApi` 使用文档规定的固定请求字段顺序，`Refund`、`QueryOrder` 和 `QueryRefund` 分别按各自响应字段顺序验签。SDK 只有在响应 HMAC、商户号、原订单号或退款订单号及金额核对通过后才返回金融结果。`OnlinePay` 返回的是网关启动页面，不能作为支付成功凭证。
 
+`UniPayApi` 返回已验签、已核对原单的同步应答。传入 `p7_Mp` 时同时核对 `r5_Mp`。按聚合支付 V2.6.12 附录 7.1，`102` 和 `10083001` 由 `Processing()` 识别为处理中，保留原单查询。`Rejected()` 仅识别明确拒绝且没有平台流水或调起资料的请求。通用失败码 `101`、系统异常、未知码和证据冲突均需查证。不要将 `!Processing()` 或 `!Rejected()` 当成支付成功。
+
 ### 旧版支付宝 H5 商品文案
 
 仅在 `UniPayApi` 调用 `/trade/uniPayApi.action` 且 `q1_FrpCode=ALIPAY_H5` 时，SDK 将商品名称 `p5_ProductName` 和描述 `p6_ProductDesc` 中的半角加号 `+` 转成全角 `＋`。例如，传入 `A+B`，网关显示 `A＋B`。这项兼容处理可以避免额外的表单解码把加号变成空格，汇聚文档未将它列为所有产品的通用限制。

@@ -3,7 +3,6 @@ package huiju
 import (
 	"bytes"
 	"encoding/json"
-
 	"strings"
 )
 
@@ -31,6 +30,19 @@ type UniPayApiResponse struct {
 	RcResult           string         `json:"rc_Result" form:"rc_Result"`
 	RdPic              string         `json:"rd_Pic" form:"rd_Pic"`
 	Hmac               string         `json:"hmac" form:"hmac"`
+}
+
+// Processing reports an order that still needs inquiry. Use on the verified
+// result of UniPayApi. Processing does not prove payment or authorize a retry.
+func (r *UniPayApiResponse) Processing() bool {
+	return r != nil && prepayProcessingCode(string(r.RaCode))
+}
+
+// Rejected reports an explicit rejection of this signed prepayment only.
+// Code 101 has no fixed cause. Any platform transaction or launch information
+// requires inquiry even if a rejection code is present.
+func (r *UniPayApiResponse) Rejected() bool {
+	return r != nil && r.R7TrxNo == "" && r.RcResult == "" && r.RdPic == "" && prepayRejectionCode(string(r.RaCode))
 }
 
 type JoinNotifyRequest struct {

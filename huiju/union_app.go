@@ -33,14 +33,21 @@ func (e *UnionAppPrepayError) Rejected() bool {
 	if !e.OriginalMatched || e.HasTicket {
 		return false
 	}
-	switch e.Code {
-	case "101":
+	if e.Code == "101" {
 		for _, ambiguous := range []string{"重复", "已存在", "已支付", "已受理", "处理中", "已创建", "超时", "系统异常", "系统忙", "未知"} {
 			if strings.Contains(e.Message, ambiguous) {
 				return false
 			}
 		}
 		return true
+	}
+	return prepayRejectionCode(e.Code)
+}
+
+// Aggregate payment response codes, V2.6.12 §7.1. System errors, duplicates
+// and unknown codes are not proof that an order was rejected.
+func prepayRejectionCode(code string) bool {
+	switch code {
 	case "10080002", "10080004", "10080005", "10080007", "10080013", "10080014", "10080017", "10080018",
 		"10080042", "10080043", "10080056", "10080059", "10080061", "10080063", "10080064", "10080075", "10080078", "10080080",
 		"10080083", "10080084", "10080085", "10080086", "10080087", "10083009", "10083011", "10084000", "10084001", "10084002", "10084003", "10084004", "10084005",
@@ -51,7 +58,11 @@ func (e *UnionAppPrepayError) Rejected() bool {
 }
 
 func (e *UnionAppPrepayError) Processing() bool {
-	return e.OriginalMatched && (e.Code == "102" || e.Code == "10083001")
+	return e.OriginalMatched && prepayProcessingCode(e.Code)
+}
+
+func prepayProcessingCode(code string) bool {
+	return code == "102" || code == "10083001"
 }
 
 func aggregateCents(s string) string {
