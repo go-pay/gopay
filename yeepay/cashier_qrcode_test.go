@@ -1,6 +1,9 @@
 package yeepay
 
 import (
+	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -116,4 +119,20 @@ func TestFetchCashierQRCodeURL_Failures(t *testing.T) {
 			t.Fatalf("连接失败应报错")
 		}
 	})
+}
+
+func TestCashierCancellationBetweenSteps(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	calls := 0
+	client := &http.Client{Transport: yeepayRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		cancel()
+		return &http.Response{Request: r, StatusCode: http.StatusFound, Body: io.NopCloser(strings.NewReader("")),
+			Header: http.Header{"Location": {newpcRequestTokenPrefix + "synthetic"}}}, nil
+	})}
+	result, err := FetchCashierQRCodeURLContext(ctx, client, CashierSiteBaseURL, CashierSiteBaseURL+"/cashier/uc?token=demo", "ALIPAY")
+	if !errors.Is(err, context.Canceled) || result != "" || calls != 1 {
+		t.Fatalf("cashier continued after cancellation: calls=%d err=%v", calls, err)
+	}
 }

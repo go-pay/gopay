@@ -61,9 +61,9 @@ func FetchCashierQRCodeURLContext(ctx context.Context, h *http.Client, baseURL, 
 	}
 	base.Path = cashierQRCodeAPIPath
 	base.RawQuery = url.Values{"token": {token}, "payType": {payType}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base.String(), nil)
+	req, err := cashierRequest(ctx, base)
 	if err != nil {
-		return "", paywire.ErrEndpoint
+		return "", securityError(ctx, paywire.ErrEndpoint)
 	}
 	status, _, body, err := paywire.Do(client, req, 64<<10)
 	if err != nil {
@@ -79,13 +79,17 @@ func cashierOrigin(base, target *url.URL) bool {
 	return base.Scheme == target.Scheme && base.Host == target.Host && target.User == nil && target.Fragment == "" && target.RawPath == "" && target.Opaque == ""
 }
 
-func exchangeCashierToken(ctx context.Context, client *http.Client, entry *url.URL) (string, error) {
+func cashierRequest(ctx context.Context, u *url.URL) (*http.Request, error) {
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, entry.String(), nil)
+	return http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+}
+
+func exchangeCashierToken(ctx context.Context, client *http.Client, entry *url.URL) (string, error) {
+	req, err := cashierRequest(ctx, entry)
 	if err != nil {
-		return "", paywire.ErrEndpoint
+		return "", securityError(ctx, paywire.ErrEndpoint)
 	}
 	req.Header.Set("User-Agent", cashierPCUserAgent)
 	resp, err := client.Do(req)
