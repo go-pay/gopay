@@ -61,7 +61,7 @@ func TestTypedGatewayRoutes(t *testing.T) {
 			return c.OnlinePaymentQuery(t.Context(), OnlinePaymentQueryRequest{HuifuId: "MERCHANT", OrgReqDate: "20261201", OrgReqSeqId: "QUICK", PayType: "QUICK_PAY"})
 		}},
 		{"/v2/trade/onlinepayment/quickpay/frontpay", "trans_amt", "0.01", func(c *Client) (*Response, error) {
-			return c.QuickpayFrontpay(t.Context(), QuickpayFrontpayRequest{HuifuId: "MERCHANT", ReqDate: "20261201", ReqSeqId: "FRONT", TransAmt: "0.01", NotifyUrl: "https://example.invalid/notify"})
+			return c.QuickpayFrontpay(t.Context(), frontpayFixture())
 		}},
 		{"/v3/trade/onlinepayment/quickpay/smssend", "card_bind_id", "BIND", func(c *Client) (*Response, error) {
 			return c.QuickpaySmsSend(t.Context(), QuickpaySmsSendRequest{HuifuId: "MERCHANT", ReqDate: "20261201", ReqSeqId: "QUICK", CardBindId: "BIND", UserHuifuId: "USER", TransAmt: "1.20"})

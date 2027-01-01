@@ -27,6 +27,9 @@ func (c *Client) OnlinePaymentQuery(ctx context.Context, req OnlinePaymentQueryR
 }
 
 func (c *Client) QuickpayFrontpay(ctx context.Context, req QuickpayFrontpayRequest) (*Response, error) {
+	if err := ValidateQuickpayFrontpay(req); err != nil {
+		return nil, err
+	}
 	return c.Execute(ctx, QuickpayFrontpayPath, req)
 }
 

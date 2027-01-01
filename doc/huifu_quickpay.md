@@ -8,7 +8,21 @@
 | [快捷支付](https://paas.huifu.com/open/doc/api/#/kuaijie/api_kj_zf?id=kj)，2025-01-02 | `/v3/trade/onlinepayment/quickpay/pay` | `VerifyQuickpaySMS`、`V3QuickpayPay`，复用原申请日和流水 |
 | [线上交易查询](https://paas.huifu.com/open/doc/api/#/api_xsjycx?id=kj)，2026-12-01 | `/v2/trade/onlinepayment/query` | `V2QuickpayQueryDetail`，支付和充值都使用 `pay_type=QUICK_PAY` 查单 |
 | [短信预校验](https://paas.huifu.com/open/doc/api/#/kuaijie/api_kjdxyjy?id=kj)，2025-03-11 | `/v2/trade/onlinepayment/quickpay/smscheck` | 独立请求，含本次及原流水、日期与验证码。支付确认不自动调用该接口 |
-| [快捷支付页面版](https://paas.huifu.com/docs/api#/kuaijie/api_kjym?id=kj)，2025-03-11 | `/v2/trade/onlinepayment/quickpay/frontpay` | `QuickpayFrontpay`，使用托管页面交互，独立于卡基短信流程 |
+| [快捷支付页面版](https://paas.huifu.com/docs/api#/kuaijie/api_kjym?id=h5kj)，2025-03-11 | `/v2/trade/onlinepayment/quickpay/frontpay` | `ValidateQuickpayFrontpay`、`QuickpayFrontpay`、`QuickpayFormURL`，使用托管页面交互，独立于卡基短信流程 |
+
+## 页面快捷
+
+按[业务种类字典](https://paas.huifu.com/open/doc/api/#/api_ywzlzd)的快捷支付表选择 `biz_tp`。实物商品租购为 `100001`，预付类账号充值为 `100003`。这项分类独立于订单类型 `order_type`。使用实际终端的地址和类型，按设备选择页面模式和受理渠道。
+
+| 场景 | request_type | gw_chnnl_tp | device_type |
+| --- | --- | --- | --- |
+| 电脑浏览器 | P | 01 | 4 |
+| 手机浏览器 | M | 02 | 1 |
+| 手机应用打开 H5 | M | 03 | 1 |
+
+`extend_pay_data`、`terminal_device_data`、`risk_check_data` 按 JSON 字符串参与签名。使用 HTTPS 通知地址，按需提供 `front_url` 和精确到秒的 `time_expire`（yyyyMMddHHmmss）。调用 `client.QuickpayFrontpay(ctx, req)` 成功后，使用 `resp.QuickpayFormURL(req)` 取得平台签名覆盖的 `form_url`。接口受理和用户回跳均不能确认到账。若没有可用页面，按原请求号查询，不重新发起。
+
+[协议测试](../huifu/quickpay_frontpay_test.go) · [命令示例](cli.md)
 | 代扣支付 | `/v2/trade/onlinepayment/withholdpay` | `WithholdPay`，使用已绑定的用户和卡令牌，独立于代扣绑卡申请 |
 
 ## 绑卡和代扣关系
