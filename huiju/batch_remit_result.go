@@ -163,19 +163,13 @@ func batchAmount(v FlexString, digits int) (int64, error) {
 	if cents == "" {
 		return 0, nil
 	}
-	n, err := strconv.ParseInt(cents, 10, 64)
-	if err != nil {
-		return 0, ErrIdentity
-	}
-	return n, nil
+	// aggregateYuan 已将范围限制为至多 16 位整数分。
+	return strconv.ParseInt(cents, 10, 64)
 }
 
 // TotalAmount 校验整批指令并返回精确到分的元字符串，不进行浮点换算。
 func (req BatchRemitRequest) TotalAmount() (string, error) {
-	if err := req.validate(); err != nil {
-		return "", err
-	}
-	total, err := batchRemitRequestAmount(req)
+	total, err := req.validateAndTotal()
 	if err != nil {
 		return "", err
 	}

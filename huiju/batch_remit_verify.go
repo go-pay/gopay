@@ -104,6 +104,12 @@ func (s localSecurity) VerifyBatchRemitRecipients(ctx context.Context, raw []byt
 	if err != nil {
 		return err
 	}
+	var wire struct {
+		Key string `json:"sec_key"`
+	}
+	if json.Unmarshal(raw, &wire) != nil || wire.Key == "" {
+		return ErrIdentity
+	}
 	method := MethodBatchRemitQuery
 	if response.RespCode == "" {
 		method = ""
@@ -116,17 +122,15 @@ func (s localSecurity) VerifyBatchRemitRecipients(ctx context.Context, raw []byt
 	if err != nil {
 		return err
 	}
-	var wire struct {
-		Key string `json:"sec_key"`
-	}
-	if json.Unmarshal(raw, &wire) != nil || wire.Key == "" {
-		return ErrIdentity
-	}
 	key, err := RsaDecryptPKCS1(wire.Key, s.client.priv)
 	if err != nil || len(key) != 16 {
 		return ErrIdentity
 	}
-	for _, row := range result.Details {
+	return verifyBatchRecipients(ctx, result.Details, orders, key)
+}
+
+func verifyBatchRecipients(ctx context.Context, rows []BatchRemitDetailResult, orders map[string]BatchRemitDetail, key string) error {
+	for _, row := range rows {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

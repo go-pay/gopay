@@ -77,30 +77,36 @@ type BatchRemitResult struct {
 func ValidateBatchRemit(r BatchRemitRequest) error { return r.validate() }
 
 func (r BatchRemitRequest) validate() error {
+	_, err := r.validateAndTotal()
+	return err
+}
+
+func (r BatchRemitRequest) validateAndTotal() (int64, error) {
 	if !batchRemitOrder.MatchString(r.MerchantBatchNo) || len(r.MerchantBatchNo) > 30 || len(r.Details) == 0 || len(r.Details) > 200 {
-		return ErrInput
+		return 0, ErrInput
 	}
 	if r.CallbackURL != "" && (utf8.RuneCountInString(r.CallbackURL) > 140 || !validOrderURL(r.CallbackURL)) {
-		return ErrInput
+		return 0, ErrInput
 	}
 	if !validRemitProduct(r.ProductCode, r.FirstProductCode) {
-		return ErrInput
+		return 0, ErrInput
 	}
 	seen := make(map[string]struct{}, len(r.Details))
 	for _, d := range r.Details {
 		if err := d.validate(); err != nil {
-			return err
+			return 0, err
 		}
 		if _, ok := seen[d.MerchantOrderNo]; ok {
-			return ErrInput
+			return 0, ErrInput
 		}
 		seen[d.MerchantOrderNo] = struct{}{}
 	}
 	// 同步受理金额字段最长 15 位，含小数点和两位分。
-	if total, err := batchRemitRequestAmount(r); err != nil || total > 99_999_999_999_999 {
-		return ErrInput
+	total, err := batchRemitRequestAmount(r)
+	if err != nil || total > 99_999_999_999_999 {
+		return 0, ErrInput
 	}
-	return nil
+	return total, nil
 }
 
 func (d BatchRemitDetail) validate() error {
