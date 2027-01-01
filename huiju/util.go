@@ -2,6 +2,7 @@ package huiju
 
 import (
 	"crypto/rand"
+	"io"
 	"math/big"
 	"strconv"
 	"strings"
@@ -46,6 +47,10 @@ func KeepOnly(bm BodyMap, keys []string) BodyMap {
 //
 //	length：字符串长度
 func GetRandomString(length int) string {
+	return randomString(rand.Reader, length)
+}
+
+func randomString(reader io.Reader, length int) string {
 	if length <= 0 {
 		return ""
 	}
@@ -53,7 +58,7 @@ func GetRandomString(length int) string {
 	result := make([]byte, length)
 	upper := big.NewInt(int64(len(str)))
 	for i := range result {
-		index, err := rand.Int(rand.Reader, upper)
+		index, err := rand.Int(reader, upper)
 		if err != nil {
 			return ""
 		}
@@ -134,8 +139,7 @@ func String2Int(intStr string) (intNum int) {
 
 // 字符串转Int64
 func String2Int64(intStr string) (int64Num int64) {
-	intNum, _ := strconv.Atoi(intStr)
-	int64Num = int64(intNum)
+	int64Num, _ = strconv.ParseInt(intStr, 10, 64)
 	return
 }
 
