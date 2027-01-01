@@ -610,10 +610,10 @@ gopay huifu withhold-pay --sys-id DEMO --product-id PRODUCT --amount 0.01 --requ
 托管快捷支付页面使用 `quickpay-frontpay`。示例文件 `quickpay-frontpay.json`
 
 ```json
-{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"FRONT01","trans_amt":"0.01","order_type":"P","notify_url":"https://merchant.invalid/pay","extend_pay_data":{"goods_desc":"图书"},"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"},"risk_check_data":{"ip_addr":"192.0.2.1"}}
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"FRONT01","trans_amt":"0.01","order_type":"P","request_type":"P","notify_url":"https://merchant.invalid/pay","extend_pay_data":{"goods_short_name":"图书","biz_tp":"100001","gw_chnnl_tp":"01"},"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"},"risk_check_data":{"ip_addr":"192.0.2.1"}}
 ```
 
-页面调起资料只写入新的 `--launch-file`。页面跳转或同步受理不能证明支付成功，保存原日期和流水后使用快捷查单继续核实。
+示例设备地址仅用于离线校验。CLI 将三个扩展对象按接口要求写成 JSON 字符串，按[快捷支付业务种类](https://paas.huifu.com/open/doc/api/#/api_ywzlzd)校验分类。实际请求使用真实设备及风控信息。页面地址只从已签名的 `form_url` 读取，写入新的 `--launch-file`。页面跳转或同步受理不能证明支付成功，保存原日期和流水后使用快捷查单继续核实。
 
 `withhold-pay` 是已绑卡后的代扣支付接口。它使用用户号、绑卡号、金额和风控对象，和 `withhold-bind` 的绑卡申请分开。代扣受理后继续使用原请求号查证，不能把代扣绑卡结果或同步响应当成扣款成功。
 

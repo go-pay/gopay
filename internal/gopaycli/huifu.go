@@ -92,6 +92,9 @@ func prepareHuifu(c *call) error {
 		if path != huifu.QuickpayPayPath && a["sms-file"] != "" || path != huifu.QuickpayPayPath && path != huifu.OnlinePaymentQueryPath && a["order-type"] != "" {
 			return invalid("unexpected quickpay option")
 		}
+		if path == huifu.QuickpayFrontpayPath {
+			return prepareHuifuFrontpay(c)
+		}
 	} else {
 		switch c.name {
 		case "huifu scanpay-query":
@@ -254,8 +257,6 @@ func huifuRequestFields(path string) string {
 		return ids + " " + original + " ord_amt notify_url remark terminal_device_data"
 	case huifu.ScanpayClosePath:
 		return ids + " " + original
-	case huifu.QuickpayFrontpayPath:
-		return ids + " trans_amt extend_pay_data terminal_device_data risk_check_data notify_url order_type request_type"
 	case huifu.QuickpayPayPath:
 		return ids + " sms_code"
 	}
@@ -305,10 +306,6 @@ func (c *call) prepareHuifuFields(path string, b map[string]string) error {
 	case huifu.JSPayPath:
 		if b["goods_desc"] == "" || b["trade_type"] == "" {
 			return invalid("missing goods_desc or trade_type")
-		}
-	case huifu.QuickpayFrontpayPath:
-		if b["notify_url"] == "" || b["extend_pay_data"] == "" || b["terminal_device_data"] == "" || b["risk_check_data"] == "" {
-			return invalid("missing quickpay data")
 		}
 	case huifu.QuickbuckleQueryPath:
 		if b["out_cust_id"] == "" {

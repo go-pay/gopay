@@ -17,7 +17,6 @@ func TestHuifuRequestRoutesAndIdentities(t *testing.T) {
 	}{
 		{huifu.ScanpayRefundPath, "refund", map[string]string{"org_req_date": "20261130", "org_req_seq_id": "ORDER", "ord_amt": "1.00"}, "1.00"},
 		{huifu.ScanpayClosePath, "close", map[string]string{"org_req_date": "20261130", "org_hf_seq_id": "ORDER"}, ""},
-		{huifu.QuickpayFrontpayPath, "submit", map[string]string{"trans_amt": "1.00", "notify_url": "https://shop.invalid/callback", "extend_pay_data": "{}", "terminal_device_data": "{}", "risk_check_data": "{}"}, "1.00"},
 		{huifu.QuickbuckleQueryPath, "query", map[string]string{"out_cust_id": "C"}, ""},
 	} {
 		args := []string{"huifu", "request", "--sys-id", "M", "--product-id", "P", "--operation", tc.operation, "--path", tc.path, "--request-file", "-"}
@@ -41,7 +40,6 @@ func TestHuifuRequestRoutesAndIdentities(t *testing.T) {
 		{huifu.ScanpayRefundPath, nil, ""},
 		{huifu.ScanpayClosePath, map[string]string{"org_req_date": "20261130", "org_req_seq_id": "ORDER", "org_hf_seq_id": "wrong id"}, ""},
 		{huifu.ScanpayClosePath, map[string]string{"org_req_date": "20261130", "org_hf_seq_id": "ORDER"}, "1.00"},
-		{huifu.QuickpayFrontpayPath, nil, ""},
 		{huifu.QuickbuckleQueryPath, nil, ""},
 		{huifu.QuickbuckleQueryPath, map[string]string{"out_cust_id": "C"}, "1.00"},
 		{huifu.QuickpayPayPath, nil, ""},
