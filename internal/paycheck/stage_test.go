@@ -62,6 +62,10 @@ func TestOfflineStages(t *testing.T) {
 			t.Fatalf("race: %v", err)
 		}
 	}
+	write("sample/amount.go", "package sample\n\nfunc amount() int { return 1 }\nfunc missing() int { return 2 }\n")
+	if err := run("test"); err == nil || !strings.Contains(err.Error(), "uncovered statements") {
+		t.Fatalf("successful tests with untested code escaped the gate: %v", err)
+	}
 	write("sample/amount.go", "package sample\n\nfunc  amount()int{return 1}\n")
 	if err := run("fmt-check"); err == nil || !strings.Contains(err.Error(), "amount.go") {
 		t.Fatalf("missed unformatted source: %v", err)

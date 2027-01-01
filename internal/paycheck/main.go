@@ -97,10 +97,17 @@ func run(stage string) error {
 		return goRun(stage, "-mod=readonly", "./...")
 	case "test", "race":
 		args := []string{"test", "-json", "-mod=readonly", "-shuffle=on", "-count=1", "-timeout=2m"}
+		var profile string
 		if stage == "race" {
 			args = append(args, "-race")
 		} else {
-			args = append(args, "-cover")
+			dir, err := os.MkdirTemp("", "paycheck-")
+			if err != nil {
+				return errors.New("cannot create coverage directory")
+			}
+			defer os.RemoveAll(dir)
+			profile = filepath.Join(dir, "coverage.out")
+			args = append(args, "-covermode=atomic", "-coverprofile="+profile)
 		}
 		for _, p := range packages {
 			args = append(args, packageGoPath(p))
@@ -111,7 +118,11 @@ func run(stage string) error {
 		}
 		cmd := exec.Command("go", args...)
 		// go test -json 的原始日志不进入公开门禁输出，只显示受控摘要。
-		return runReport(cmd, reportOptions{paths: packages, required: required, shuffle: true, coverage: stage == "test", output: os.Stdout, diagnostics: os.Stderr})
+		err = runReport(cmd, reportOptions{paths: packages, required: required, shuffle: true, coverage: stage == "test", output: os.Stdout, diagnostics: os.Stderr})
+		if err != nil || profile == "" {
+			return err
+		}
+		return checkCoverage(profile, packages, os.Stdout)
 	}
 	return nil
 }
