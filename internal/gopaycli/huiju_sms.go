@@ -236,18 +236,23 @@ func prepareSMSConfirmation(c *call) error {
 		if err != nil {
 			return evidence{}, err
 		}
-		ev, err := fastpayReceipt(r)
-		if err != nil || ev.Transaction != check.PlatformNo {
-			return evidence{}, huiju.ErrIdentity
-		}
-		if c.Product == huiju.MethodAgreementSignSms && ev.Status == "P1000" {
-			sign, _ := r.Data["sign_no"].(string)
-			if sign == "" {
-				return evidence{}, huiju.ErrIdentity
-			}
-			ev.receipt = c.agreementReceipt(ev.Transaction, sign)
-		}
-		return ev, nil
+		return c.confirmationReceipt(r, check.PlatformNo)
 	}
 	return nil
+}
+
+// Only a successful agreement confirmation can issue a reusable agreement.
+func (c *call) confirmationReceipt(r *huiju.FastpayResp, platform string) (evidence, error) {
+	ev, err := fastpayReceipt(r)
+	if err != nil || ev.Transaction != platform || platform == "" {
+		return evidence{}, huiju.ErrIdentity
+	}
+	if c.Product == huiju.MethodAgreementSignSms && ev.Status == "P1000" {
+		sign, _ := r.Data["sign_no"].(string)
+		if sign == "" {
+			return evidence{}, huiju.ErrIdentity
+		}
+		ev.receipt = c.agreementReceipt(ev.Transaction, sign)
+	}
+	return ev, nil
 }
