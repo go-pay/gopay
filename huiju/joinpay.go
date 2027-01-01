@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-pay/gopay/internal/paywire"
 )
@@ -171,6 +172,8 @@ func NewClient(merchantNo, apiKey string, isProd bool) (*JoinClient, error) {
 }
 
 // UniPayApi is the historical .action prepay. Prefer AggregatePrepay.
+// For ALIPAY_H5 only, ASCII pluses in the product name and description
+// become full-width pluses before signing. The caller's input stays intact.
 func (c *JoinClient) UniPayApi(input BodyMap) (*UniPayApiResponse, error) {
 	if c == nil || c.apiKey == "" {
 		return nil, ErrInput
@@ -184,7 +187,16 @@ func (c *JoinClient) UniPayApi(input BodyMap) (*UniPayApiResponse, error) {
 	}
 	b := BodyMap{}
 	for k, v := range f {
-		b[k] = v[0]
+		value := v[0]
+		if f.Get("q1_FrpCode") == TradeType_Ali_H5 && (k == "p5_ProductName" || k == "p6_ProductDesc") {
+			if !utf8.ValidString(value) {
+				return nil, ErrInput
+			}
+			// A second form decode at a legacy gateway can turn '+' into a
+			// space. Sign and send the very same display text, without escaping it here.
+			value = strings.ReplaceAll(value, "+", "＋")
+		}
+		b[k] = value
 	}
 	raw, err := c.legacyFormWithSigner(joinURL_UniPayApi, b, unionPrepayFields, func(values BodyMap) string {
 		return buildUniPayReqSign(values, c.apiKey)

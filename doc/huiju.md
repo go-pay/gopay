@@ -34,6 +34,23 @@ prepay, err := client.AggregatePrepay(ctx, huiju.BodyMap{
 
 旧 `.action` 入口的签名和响应字段独立于 `tradeRt`。`UniPayApi` 使用文档规定的固定请求字段顺序，`Refund`、`QueryOrder` 和 `QueryRefund` 分别按各自响应字段顺序验签。SDK 只有在响应 HMAC、商户号、原订单号或退款订单号及金额核对通过后才返回金融结果。`OnlinePay` 返回的是网关启动页面，不能作为支付成功凭证。
 
+### 旧版支付宝 H5 商品文案
+
+仅在 `UniPayApi` 调用 `/trade/uniPayApi.action` 且 `q1_FrpCode=ALIPAY_H5` 时，SDK 将商品名称 `p5_ProductName` 和描述 `p6_ProductDesc` 中的半角加号 `+` 转成全角 `＋`。例如，传入 `A+B`，网关显示 `A＋B`。这项兼容处理可以避免额外的表单解码把加号变成空格，汇聚文档未将它列为所有产品的通用限制。
+
+调用方传入未做 URL 编码的 UTF-8 文本。SDK 保留原 `BodyMap`，检查名称和描述的 60、300 字符上限，在请求副本上执行替换。签名与表单编码共用同一份字段值。不要在发送前自行转义加号或改写已签名的请求。回传参数、回调地址、其他产品与 `tradeRt` 表单保持原值。查询和通知直接按收到的字段验签。
+
+```mermaid
+flowchart LR
+    A[原始商品文案] --> B{旧版支付宝 H5 下单}
+    B -->|是| C[仅替换商品名和描述中的半角加号]
+    B -->|否| D[保留原值]
+    C --> E[按协议顺序签名]
+    D --> E
+    E --> F[表单编码一次并发送]
+    F --> G[按应答原值验签]
+```
+
 ### 聚合请求分步签验
 
 `BuildAggregatePrepayRequest(ctx, bm)` 返回已签名的表单 POST，不会联网。由独立网络服务发送时不跟随重定向、不记录表单、不自动重发。拿到 HTTP 200 后将原始响应和已保存的原下单参数传给 `VerifyAggregatePrepayResponse(ctx, raw, bm)`。这两个方法与一次调用 `AggregatePrepay` 的签名顺序、普通响应核对和云闪付 TN 校验一致。
