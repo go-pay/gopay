@@ -1,6 +1,7 @@
 package gopaycli
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -11,7 +12,18 @@ import (
 func (c *call) loadProfile() error {
 	path := c.args["profile"]
 	if path == "" {
-		return nil
+		for _, env := range []string{
+			"GOPAY_" + strings.ToUpper(c.Provider) + "_PROFILE",
+			"GOPAY_PROFILE",
+		} {
+			if value := os.Getenv(env); value != "" {
+				path = value
+				break
+			}
+		}
+		if path == "" {
+			return nil
+		}
 	}
 	raw, err := (runner{}).read(path, keyLimit)
 	if err != nil {

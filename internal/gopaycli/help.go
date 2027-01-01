@@ -97,6 +97,7 @@ func (cmd command) required(k string) bool {
 func (cmd command) help() commandHelp {
 	provider, _, _ := strings.Cut(cmd.name, " ")
 	h := commandHelp{Command: cmd.name, Action: cmd.kind, Summary: cmd.summary, Options: cmd.options(), DefaultMode: "dry-run"}
+	h.Conditions = append(h.Conditions, "配置可通过 --profile，或 GOPAY_"+strings.ToUpper(provider)+"_PROFILE、GOPAY_PROFILE 自动指定。配置只能提供身份、环境、签名类型和密钥文件路径。")
 	switch cmd.kind {
 	case submit:
 		h.Activate = []string{"--live", "--confirm", "<confirmation>"}
