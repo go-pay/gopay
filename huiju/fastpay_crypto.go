@@ -54,7 +54,7 @@ func FastpaySignString(fields map[string]string) string {
 // RsaSignMD5 商户私钥对待签名串做 MD5withRSA 加签 → base64。
 // 对照 PHP RSAUtil::sign(openssl_sign(..., OPENSSL_ALGO_MD5))。
 func RsaSignMD5(data string, priv *rsa.PrivateKey) (string, error) {
-	if priv == nil {
+	if priv == nil || priv.N == nil || priv.D == nil {
 		return "", errors.New("RSA私钥为空")
 	}
 	h := md5.Sum([]byte(data))
@@ -68,7 +68,7 @@ func RsaSignMD5(data string, priv *rsa.PrivateKey) (string, error) {
 // RsaVerifyMD5 平台公钥验签(signB64 为对方返回的 base64 签名)。
 // 对照 PHP RSAUtil::verify(openssl_verify(..., OPENSSL_ALGO_MD5))。
 func RsaVerifyMD5(data, signB64 string, pub *rsa.PublicKey) bool {
-	if pub == nil {
+	if pub == nil || pub.N == nil {
 		return false
 	}
 	sig, err := base64.StdEncoding.DecodeString(signB64)
@@ -82,7 +82,7 @@ func RsaVerifyMD5(data, signB64 string, pub *rsa.PublicKey) bool {
 // RsaEncryptPKCS1 平台公钥加密(sec_key:加密 16 位明文 AES 密钥) → base64。
 // 对照 PHP RSAUtil::encrypt(openssl_public_encrypt 默认 PKCS1 padding)。
 func RsaEncryptPKCS1(data string, pub *rsa.PublicKey) (string, error) {
-	if pub == nil {
+	if pub == nil || pub.N == nil {
 		return "", errors.New("RSA公钥为空")
 	}
 	ct, err := rsa.EncryptPKCS1v15(rand.Reader, pub, []byte(data)) //nolint:staticcheck // 汇聚官方强制 PKCS1v15(openssl_public_encrypt 默认),换 OAEP 平台解不了
@@ -94,7 +94,7 @@ func RsaEncryptPKCS1(data string, pub *rsa.PublicKey) (string, error) {
 
 // RsaDecryptPKCS1 商户私钥解密 sec_key(对方返回的 base64 密文)。
 func RsaDecryptPKCS1(dataB64 string, priv *rsa.PrivateKey) (string, error) {
-	if priv == nil {
+	if priv == nil || priv.N == nil || priv.D == nil {
 		return "", errors.New("RSA私钥为空")
 	}
 	ct, err := base64.StdEncoding.DecodeString(dataB64)
