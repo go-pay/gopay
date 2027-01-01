@@ -157,3 +157,19 @@ func FuzzYOPNotification(f *testing.F) {
 		}
 	})
 }
+
+func TestNotificationInvalidEnvelopeReturnsNoData(t *testing.T) {
+	m, p := testKeys(t)
+	s := &rsaSecurity{merchant: m, platform: &p.PublicKey}
+	enc := base64.RawURLEncoding
+	wire := enc.EncodeToString(bytes.Repeat([]byte{0xff}, m.Size())) + "$" + enc.EncodeToString(make([]byte, 16)) + "$AES$SHA256"
+	if got, err := s.OpenNotification(t.Context(), wire); got != nil || !errors.Is(err, gopay.VerifySignatureErr) {
+		t.Fatal("invalid envelope accepted", err)
+	}
+	for _, tc := range []struct{ key, size int }{{0, 16}, {16, 0}, {16, 17}} {
+		data := bytes.Repeat([]byte{'x'}, tc.size)
+		if got, err := s.openPayload(make([]byte, tc.key), data); got != nil || !errors.Is(err, gopay.VerifySignatureErr) || !bytes.Equal(data, make([]byte, tc.size)) {
+			t.Fatal("invalid payload retained", err)
+		}
+	}
+}

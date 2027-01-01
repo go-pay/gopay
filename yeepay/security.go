@@ -165,11 +165,17 @@ func (s *rsaSecurity) OpenNotification(ctx context.Context, wire string) ([]byte
 	if rsa.DecryptPKCS1v15SessionKey(rand.Reader, s.merchant, wrapped, session) != nil {
 		return nil, reject
 	}
+	return s.openPayload(session, ciphertext)
+}
+
+// openPayload consumes the decoded buffer. Never return unverified plaintext.
+func (s *rsaSecurity) openPayload(session, ciphertext []byte) ([]byte, error) {
+	defer clear(ciphertext)
+	reject := gopay.VerifySignatureErr
 	block, err := aes.NewCipher(session)
-	if err != nil {
+	if err != nil || len(ciphertext) == 0 || len(ciphertext)%aes.BlockSize != 0 {
 		return nil, reject
 	}
-	defer clear(ciphertext)
 	for i := 0; i < len(ciphertext); i += aes.BlockSize {
 		block.Decrypt(ciphertext[i:], ciphertext[i:])
 	}
