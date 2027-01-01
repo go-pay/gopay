@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
 )
@@ -47,5 +49,51 @@ func TestPackagePaths(t *testing.T) {
 				t.Fatalf("packageImportPath(%q) = %q, want %q", tt.path, got, tt.importPath)
 			}
 		})
+	}
+}
+
+func TestMainDispatchesStagesAndExitCodes(t *testing.T) {
+	originalArgs := os.Args
+	originalExit := exitProcess
+	originalRun := runStage
+	originalFuzz := fuzzStage
+	defer func() {
+		os.Args = originalArgs
+		exitProcess = originalExit
+		runStage = originalRun
+		fuzzStage = originalFuzz
+	}()
+	var got int
+	exitProcess = func(code int) { got = code }
+	runStage = func(string) error { return nil }
+	fuzzStage = func(string) error { return nil }
+	os.Args = []string{"paycheck", "fmt-check"}
+	main()
+	if got != 0 {
+		t.Fatalf("successful stage exit code=%d", got)
+	}
+	os.Args = []string{"paycheck", "fuzz", "1s"}
+	main()
+	os.Args = []string{"paycheck", "bad-stage"}
+	main()
+	if got != 2 {
+		t.Fatalf("invalid stage exit code=%d", got)
+	}
+	os.Args = []string{"paycheck", "fuzz", "1s", "extra"}
+	main()
+	if got != 2 {
+		t.Fatalf("invalid fuzz args exit code=%d", got)
+	}
+	runStage = func(string) error { return errors.New("stage failed") }
+	os.Args = []string{"paycheck", "fmt-check"}
+	main()
+	if got != 1 {
+		t.Fatalf("failed stage exit code=%d", got)
+	}
+	fuzzStage = func(string) error { return errors.New("fuzz failed") }
+	os.Args = []string{"paycheck", "fuzz", "1s"}
+	main()
+	if got != 1 {
+		t.Fatalf("failed fuzz exit code=%d", got)
 	}
 }

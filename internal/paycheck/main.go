@@ -19,6 +19,9 @@ const prefix = "github.com/go-pay/gopay/"
 
 var packages = []string{".", "yeepay", "huiju", "huifu", "shouxinyi", "shouxinyi/utils", "cmd/gopay", "internal/gopaycli", "internal/paycheck", "internal/paytest", "internal/paywire"}
 var stages = []string{"mod-verify", "fmt-check", "vet", "build", "test", "race"}
+var exitProcess = os.Exit
+var runStage = run
+var fuzzStage = runFuzz
 
 func main() {
 	stage := "ci"
@@ -27,7 +30,8 @@ func main() {
 	}
 	if stage == "fuzz" && len(os.Args) > 3 || stage != "fuzz" && (len(os.Args) > 2 || stage != "ci" && !slices.Contains(stages, stage)) {
 		fmt.Fprintln(os.Stderr, "usage: go run ./internal/paycheck [ci|mod-verify|fmt-check|vet|build|test|race|fuzz [time-per-target]]")
-		os.Exit(2)
+		exitProcess(2)
+		return
 	}
 	for k, v := range map[string]string{"GOPROXY": "off", "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "", "GOENV": "off"} {
 		if err := os.Setenv(k, v); err != nil {
@@ -40,9 +44,9 @@ func main() {
 		if len(os.Args) == 3 {
 			duration = os.Args[2]
 		}
-		if err := runFuzz(duration); err != nil {
+		if err := fuzzStage(duration); err != nil {
 			fmt.Fprintln(os.Stderr, "fuzz", err)
-			os.Exit(1)
+			exitProcess(1)
 		}
 		return
 	}
@@ -51,9 +55,9 @@ func main() {
 			continue
 		}
 		fmt.Println("gate", s)
-		if err := run(s); err != nil {
+		if err := runStage(s); err != nil {
 			fmt.Fprintln(os.Stderr, s, err)
-			os.Exit(1)
+			exitProcess(1)
 		}
 	}
 }
