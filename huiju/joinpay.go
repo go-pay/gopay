@@ -45,7 +45,7 @@ func (c *JoinClient) Configured() bool {
 // VerifyNotification verifies a legacy short-form callback with this client's
 // signing material. The signing key remains inside the SDK boundary.
 func (c *JoinClient) VerifyNotification(notify *JoinNotifyRequest, signType string) (bool, string) {
-	if !c.Configured() {
+	if !c.Configured() || notify == nil || notify.R1MerchantNo != c.MerchantNo {
 		return false, ""
 	}
 	return VerifyPayResultSign(c.apiKey, signType, notify)
@@ -57,6 +57,20 @@ func (c *JoinClient) VerifyResponse(response Response) (bool, string) {
 	if !c.Configured() {
 		return false, ""
 	}
+	switch r := response.(type) {
+	case *Notify:
+		if r == nil || r.R1MerchantNo != c.MerchantNo {
+			return false, ""
+		}
+	case *RefundNotifyResponse:
+		if r == nil || r.R1MerchantNo != c.MerchantNo {
+			return false, ""
+		}
+	case *LegacyPayoutNotify:
+		if r == nil || r.UserNo != c.MerchantNo {
+			return false, ""
+		}
+	}
 	return Verify(response, c.apiKey)
 }
 
@@ -64,25 +78,7 @@ func (c *JoinClient) VerifyResponse(response Response) (bool, string) {
 // signature contract selected by kind. The caller supplies only the raw
 // response and the documented product kind.
 func (c *JoinClient) VerifyPaymentEnvelope(raw []byte, kind string) (bool, string, error) {
-	if !c.Configured() {
-		return false, "", ErrInput
-	}
-	switch kind {
-	case "single":
-		return VerifySinglePay(raw, c.apiKey)
-	case "single_query":
-		return VerifySinglePayQuery(raw, c.apiKey)
-	case "batch":
-		return VerifyBatchPay(raw, c.apiKey)
-	case "batch_query":
-		return VerifyBatchPayQuery(raw, c.apiKey)
-	case "account":
-		return VerifyAccountBalance(raw, c.apiKey)
-	case "advance":
-		return VerifyAdvance(raw, c.apiKey)
-	default:
-		return false, "", ErrInput
-	}
+	return c.VerifyPaymentResponse(raw, kind)
 }
 
 // VerifyBalanceResponse verifies a menu-108 account or advance balance
@@ -244,8 +240,11 @@ func VerifyPayResultSign(apiKey string, signType string, notifyRsp *JoinNotifyRe
 // BuildNotificationSignature creates the protocol signature for a legacy
 // short-form callback without exposing the client's API key.
 func (c *JoinClient) BuildNotificationSignature(notify *JoinNotifyRequest, signType string) (string, error) {
-	if !c.Configured() {
+	if !c.Configured() || notify == nil {
 		return "", ErrInput
+	}
+	if notify.R1MerchantNo != c.MerchantNo {
+		return "", ErrIdentity
 	}
 	return buildPayResultSign(c.apiKey, signType, notify)
 }
@@ -308,19 +307,20 @@ func ParseJoinNotifyResult(req *http.Request) (*JoinNotifyRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]string{}
-	for k, values := range v {
+	for k := range v {
 		if k != "hmac" && !slices.Contains(payNoticeFields[1:13], k) {
 			return nil, ErrInput
 		}
-		out[k] = values[0]
 	}
-	payload, err := json.Marshal(out)
-	if err != nil {
-		return nil, ErrInput
+	n := JoinNotifyRequest{
+		R1MerchantNo: v.Get("r1_MerchantNo"), R2OrderNo: v.Get("r2_OrderNo"),
+		R3Amount: v.Get("r3_Amount"), R4Cur: v.Get("r4_Cur"), R5Mp: v.Get("r5_Mp"),
+		R6Status: v.Get("r6_Status"), R7TrxNo: v.Get("r7_TrxNo"),
+		R8BankOrderNo: v.Get("r8_BankOrderNo"), R9BankTrxNo: v.Get("r9_BankTrxNo"),
+		RaPayTime: v.Get("ra_PayTime"), RbDealTime: v.Get("rb_DealTime"),
+		RcBankCode: v.Get("rc_BankCode"), Hmac: v.Get("hmac"),
 	}
-	var n JoinNotifyRequest
-	if json.Unmarshal(payload, &n) != nil || n.R1MerchantNo == "" || n.R2OrderNo == "" || n.R4Cur != "1" || aggregateCents(n.R3Amount) == "" || n.R6Status == "" || n.Hmac == "" {
+	if n.R1MerchantNo == "" || n.R2OrderNo == "" || n.R4Cur != "1" || aggregateCents(n.R3Amount) == "" || n.R6Status == "" || n.Hmac == "" {
 		return nil, ErrInput
 	}
 	return &n, nil
@@ -426,7 +426,7 @@ func (c *JoinClient) legacyFormWithSigner(endpoint string, input BodyMap, fields
 }
 
 func (c *JoinClient) VerifyPaymentResponse(raw []byte, kind string) (bool, string, error) {
-	if c == nil {
+	if !c.Configured() {
 		return false, "", ErrInput
 	}
 	r, ok, sig, err := signedPayment(raw, kind, c.apiKey)
@@ -452,7 +452,7 @@ func (c *JoinClient) url(u string) string {
 // NotifyHandler 解析并验证旧聚合支付回调。只有 onOK 成功接收回调后才应答 success。
 func (c *JoinClient) NotifyHandler(signType string, onOK func(*JoinNotifyRequest) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if c == nil || c.apiKey == "" || onOK == nil {
+		if !c.Configured() || onOK == nil {
 			http.Error(w, "fail", http.StatusServiceUnavailable)
 			return
 		}
@@ -461,16 +461,13 @@ func (c *JoinClient) NotifyHandler(signType string, onOK func(*JoinNotifyRequest
 			http.Error(w, "fail", http.StatusBadRequest)
 			return
 		}
-		ok, _ := VerifyPayResultSign(c.apiKey, signType, notify)
-		if !ok || notify.R1MerchantNo != c.MerchantNo || notify.R2OrderNo == "" {
+		if ok, _ := c.VerifyNotification(notify, signType); !ok {
 			http.Error(w, "invalid signature", http.StatusBadRequest)
 			return
 		}
-		if onOK != nil {
-			if err := onOK(notify); err != nil {
-				http.Error(w, "fail", http.StatusInternalServerError)
-				return
-			}
+		if err := onOK(notify); err != nil {
+			http.Error(w, "fail", http.StatusInternalServerError)
+			return
 		}
 		AckNotification(w)
 	}

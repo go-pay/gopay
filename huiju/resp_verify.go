@@ -3,6 +3,7 @@ package huiju
 import (
 	"crypto/hmac"
 	"encoding/json"
+	"reflect"
 	"strings"
 
 	"github.com/go-pay/gopay/internal/paywire"
@@ -129,6 +130,9 @@ func VerifyAdvance(raw []byte, key string) (bool, string, error) {
 
 func Verify(s Response, key string) (bool, string) {
 	if key == "" || s == nil {
+		return false, ""
+	}
+	if v := reflect.ValueOf(s); v.Kind() == reflect.Pointer && v.IsNil() {
 		return false, ""
 	}
 	expected := md5Upper(s.BuildVerifyString() + key)
