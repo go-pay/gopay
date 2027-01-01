@@ -138,3 +138,11 @@ func TestAggregateInvalidExtrasAndOrderLimits(t *testing.T) {
 		t.Error("invalid order reached signer")
 	}
 }
+
+func TestUnknownChannelHasNoSupportedScene(t *testing.T) {
+	for _, barcode := range []bool{false, true} {
+		if validScene("UNKNOWN", "OFFLINE", barcode) {
+			t.Fatal("unexpected scene for unknown channel")
+		}
+	}
+}

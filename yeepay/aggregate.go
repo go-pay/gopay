@@ -44,7 +44,7 @@ func validScene(channel, scene string, barcode bool) bool {
 func validateAggregateOrder(r Order) error {
 	p := r.Extra
 	channel, way, scene := p["channel"], p["payWay"], p["scene"]
-	if !validScene(channel, scene, false) || net.ParseIP(p["userIp"]) == nil || len(r.NotifyURL) > 200 {
+	if net.ParseIP(p["userIp"]) == nil || len(r.NotifyURL) > 200 {
 		return ErrInput
 	}
 	if p["authCode"] != "" || p["token"] != "" || p["uniqueOrderNo"] != "" {
@@ -130,6 +130,9 @@ func validateAggregateOrder(r Order) error {
 			return ErrInput
 		}
 	default:
+		return ErrInput
+	}
+	if !validScene(channel, scene, false) {
 		return ErrInput
 	}
 	return nil
