@@ -2,9 +2,11 @@ package yeepay
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -96,7 +98,7 @@ func TestRequestEvidenceSignaturePolicy(t *testing.T) {
 				if !errors.Is(err, tc.want) || strings.Contains(err.Error(), "private") {
 					t.Fatal("wrong error boundary", err)
 				}
-			} else if err != nil || !got.RequestAuthenticated || string(got.Result) != string(signed.Result) {
+			} else if err != nil || got.RequestAuthenticated || string(got.Result) != string(signed.Result) {
 				t.Fatal("incorrect unsigned outcome", err)
 			}
 			if err != nil && (got.Result != nil || got.RequestAuthenticated) {
@@ -114,6 +116,35 @@ func TestRequestEvidenceSignaturePolicy(t *testing.T) {
 	cancel()
 	if _, err := c.VerifyResponse(ctx, nil, nil); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestAuthenticatedEndpointUsesClientTransport(t *testing.T) {
+	client, err := NewClientWithSecurity(Config{AppKey: "APP", MerchantNo: "M"}, &captureSecurity{})
+	if err != nil || !client.AuthenticatedEndpoint() || (*Client)(nil).AuthenticatedEndpoint() {
+		t.Fatal("default HTTPS policy missing", err)
+	}
+	dial := func(string, string) (net.Conn, error) { t.Fatal("network dispatch"); return nil, nil }
+	for _, tc := range []struct {
+		name      string
+		transport http.RoundTripper
+		ok        bool
+	}{
+		{"standard", &http.Transport{}, true},
+		{"verified TLS", &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}, true},
+		{"wrong TLS name", &http.Transport{TLSClientConfig: &tls.Config{ServerName: "other.invalid"}}, false},
+		{"certificate verification disabled", &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, false},
+		{"custom dialer", &http.Transport{DialTLS: dial}, false},
+		{"custom context dialer", &http.Transport{DialTLSContext: func(_ context.Context, n, a string) (net.Conn, error) { return dial(n, a) }}, false},
+		{"opaque", yeepayRoundTripFunc(func(*http.Request) (*http.Response, error) { t.Fatal("network dispatch"); return nil, nil }), false},
+		{"typed nil", (*http.Transport)(nil), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clone, err := client.WithHttpClient(&http.Client{Transport: tc.transport})
+			if err != nil || clone.AuthenticatedEndpoint() != tc.ok || !client.AuthenticatedEndpoint() {
+				t.Fatal("transport policy was lost or shared", err)
+			}
+		})
 	}
 }
 

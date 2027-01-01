@@ -81,11 +81,28 @@ func (c *Client) Configured() bool {
 	return c != nil && c.security != nil && tokenID.MatchString(c.AppKey) && tokenID.MatchString(c.MerchantNo) && tokenID.MatchString(c.ParentMerchantNo) && paywire.BaseURL(c.ServerRoot)
 }
 
-// AuthenticatedEndpoint reports whether the client is using the official
-// production YOP endpoint. Callers can use this when a product allows an
-// unsigned acknowledgement only under the official HTTPS contract.
+// AuthenticatedEndpoint reports whether this client uses the official YOP
+// endpoint with the standard certificate-verifying HTTPS transport. A custom
+// RoundTripper or TLS dialer cannot establish that policy from the URL alone.
 func (c *Client) AuthenticatedEndpoint() bool {
-	return c != nil && strings.TrimRight(c.ServerRoot, "/") == strings.TrimRight(Gateway, "/")
+	if c == nil || c.httpClient == nil || strings.TrimRight(c.ServerRoot, "/") != strings.TrimRight(Gateway, "/") {
+		return false
+	}
+	base := c.httpClient.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	transport, ok := base.(*http.Transport)
+	if !ok || transport == nil || transport.DialTLS != nil || transport.DialTLSContext != nil {
+		return false
+	}
+	cfg := transport.TLSClientConfig
+	if cfg == nil {
+		return true
+	}
+	endpoint, err := url.Parse(Gateway)
+	return err == nil && endpoint.Scheme == "https" && !cfg.InsecureSkipVerify &&
+		(cfg.ServerName == "" || strings.EqualFold(cfg.ServerName, endpoint.Hostname()))
 }
 
 // NewClient uses parsed merchant and platform keys locally. For an isolated
