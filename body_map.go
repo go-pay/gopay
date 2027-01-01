@@ -118,6 +118,15 @@ func (bm BodyMap) Unmarshal(ptr any) (err error) {
 }
 
 func (bm BodyMap) MarshalXML(e *xml.Encoder, start xml.StartElement) (err error) {
+	return bm.marshalXML(e, start)
+}
+
+type bodyMapXMLEncoder interface {
+	EncodeToken(xml.Token) error
+	Encode(any) error
+}
+
+func (bm BodyMap) marshalXML(e bodyMapXMLEncoder, start xml.StartElement) (err error) {
 	if len(bm) == 0 {
 		return nil
 	}
