@@ -22,6 +22,7 @@ var stages = []string{"mod-verify", "fmt-check", "vet", "build", "test", "race"}
 var exitProcess = os.Exit
 var runStage = run
 var fuzzStage = runFuzz
+var offlineEnv = map[string]string{"GOPROXY": "off", "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "", "GOENV": "off"}
 
 func main() {
 	stage := "ci"
@@ -33,9 +34,11 @@ func main() {
 		exitProcess(2)
 		return
 	}
-	for k, v := range map[string]string{"GOPROXY": "off", "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "", "GOENV": "off"} {
+	for k, v := range offlineEnv {
 		if err := os.Setenv(k, v); err != nil {
-			panic(err)
+			fmt.Fprintln(os.Stderr, "cannot configure offline checks")
+			exitProcess(1)
+			return
 		}
 	}
 	fmt.Println("toolchain", runtime.Version(), runtime.GOOS, runtime.GOARCH)
