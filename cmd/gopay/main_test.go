@@ -67,3 +67,24 @@ func TestExitStatus(t *testing.T) {
 		t.Fatal("missing usage error")
 	}
 }
+
+func TestMainDispatchesExitCode(t *testing.T) {
+	originalArgs := os.Args
+	originalExit := exitProcess
+	defer func() {
+		os.Args = originalArgs
+		exitProcess = originalExit
+	}()
+	var got int
+	exitProcess = func(code int) { got = code }
+	os.Args = []string{"gopay", "version"}
+	main()
+	if got != 0 {
+		t.Fatalf("version exit code=%d", got)
+	}
+	os.Args = []string{"gopay", "unknown"}
+	main()
+	if got != 2 {
+		t.Fatalf("unknown exit code=%d", got)
+	}
+}

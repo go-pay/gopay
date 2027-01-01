@@ -10,8 +10,10 @@ import (
 	"github.com/go-pay/gopay/internal/gopaycli"
 )
 
+var exitProcess = os.Exit
+
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout))
+	exitProcess(run(os.Args[1:], os.Stdin, os.Stdout))
 }
 
 func run(args []string, in io.Reader, out io.Writer) int {
