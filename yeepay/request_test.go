@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/go-pay/gopay"
+	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/yop-platform/yop-go-sdk/yop/utils"
 )
 
@@ -129,5 +130,24 @@ func TestSecurityAndHTTPFailures(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+}
+
+func TestYOPRequestEndpointBoundary(t *testing.T) {
+	signer := &offlineService{}
+	c, err := NewClientWithSecurity(Config{AppKey: "a", MerchantNo: "m"}, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"//other.invalid/path", "/a/../b", "/path?key=value", "/path#fragment", "/bad%2Fpath"} {
+		if r, err := c.BuildRequest(t.Context(), "GET", route, nil); r != nil || !errors.Is(err, paywire.ErrEndpoint) {
+			t.Fatal("invalid form route", err)
+		}
+		if r, err := c.BuildJSONRequest(t.Context(), route, []byte(`{"merchantNo":"m"}`)); r != nil || !errors.Is(err, paywire.ErrEndpoint) {
+			t.Fatal("invalid JSON route", err)
+		}
+	}
+	if signer.called != 0 {
+		t.Fatal("signed a rejected endpoint")
 	}
 }

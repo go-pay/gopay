@@ -9,6 +9,15 @@ import (
 	"github.com/go-pay/gopay/internal/paywire"
 )
 
+// unsignedRequest applies the same path and host restrictions to form and JSON requests.
+// The caller maps all construction failures to ErrEndpoint without disclosing the URL.
+func (c *Client) unsignedRequest(ctx context.Context, method, route, body string) (*http.Request, error) {
+	if !paywire.Path(route) || !paywire.BaseURL(c.ServerRoot) || method != http.MethodPost && method != http.MethodGet {
+		return nil, paywire.ErrEndpoint
+	}
+	return http.NewRequestWithContext(ctx, method, c.ServerRoot+route, strings.NewReader(body))
+}
+
 // BuildJSONRequest 按 YOP v3 对 JSON 正文字节签名，不联网。body 必须是一份完整的 JSON 对象。
 // 使用与请求相同的原始正文计算摘要，不按表单规则重排、转义或转换金额。
 func (c *Client) BuildJSONRequest(ctx context.Context, route string, body []byte) (*http.Request, error) {
@@ -32,9 +41,6 @@ func (c *Client) buildJSONRequest(ctx context.Context, route string, body []byte
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	if !paywire.Path(route) || !paywire.BaseURL(c.ServerRoot) {
-		return nil, nil, paywire.ErrEndpoint
-	}
 
 	var fields map[string]json.RawMessage
 	if err := paywire.DecodeObject(body, paywire.Limit, &fields); err != nil {
@@ -57,7 +63,7 @@ func (c *Client) buildJSONRequest(ctx context.Context, route string, body []byte
 		}
 	}
 	text := string(body)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.ServerRoot+route, strings.NewReader(text))
+	req, err := c.unsignedRequest(ctx, http.MethodPost, route, text)
 	if err != nil {
 		return nil, nil, paywire.ErrEndpoint
 	}

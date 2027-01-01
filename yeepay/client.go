@@ -137,9 +137,6 @@ func (c *Client) BuildRequest(ctx context.Context, method, route string, params 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !paywire.Path(route) || !paywire.BaseURL(c.ServerRoot) || method != "GET" && method != "POST" {
-		return nil, paywire.ErrEndpoint
-	}
 	values, wire := url.Values{}, url.Values{}
 	seen := make(map[string]bool, len(params))
 	for name, v := range params {
@@ -165,22 +162,20 @@ func (c *Client) BuildRequest(ctx context.Context, method, route string, params 
 	// YOP v3 按已编码的完整 key=value 排序。键名互为前缀时，按键排序会产生不同的摘要。
 	canon := utils.GetCanonicalQueryString(values)
 	var payload, query, post string
-	uri := c.ServerRoot + route
 	if method == "POST" {
 		payload = canon
 		post = wire.Encode()
 	} else {
 		query = canon
-		if query != "" {
-			uri += "?" + wire.Encode()
-		}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, uri, strings.NewReader(post))
+	req, err := c.unsignedRequest(ctx, method, route, post)
 	if err != nil {
 		return nil, paywire.ErrEndpoint
 	}
 	if method == "POST" {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
+	} else {
+		req.URL.RawQuery = wire.Encode()
 	}
 	return c.signRequest(req, route, query, payload)
 }
@@ -188,9 +183,8 @@ func (c *Client) BuildRequest(ctx context.Context, method, route string, params 
 func (c *Client) signRequest(req *http.Request, route, query, payload string) (*http.Request, error) {
 	ctx := req.Context()
 	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return nil, securityError(ctx, gopay.SignatureErr)
-	}
+	// crypto/rand.Read always fills the slice on the supported Go toolchains.
+	rand.Read(id[:])
 	id[6] = id[6]&0x0f | 0x40
 	id[8] = id[8]&0x3f | 0x80
 	requestID := fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
@@ -337,6 +331,7 @@ func decodeEnvelope(raw []byte) (json.RawMessage, error) {
 }
 
 type resultFields struct {
+	OrderAmount, RefundAmount                                                        json.RawMessage
 	Code, Message, ReturnCode, ReturnMsg, ErrorCode, ErrorMsg, BatchNo, Status       string
 	MerchantNo, ParentMerchantNo, OrderID, RequestNo, RefundRequestID, UniqueOrderNo string
 }
@@ -377,9 +372,8 @@ func (c *Client) checkResult(route string, input map[string]string, raw json.Raw
 	case accountPayoutPath, supplierPayoutPath:
 		// 企业付款应答回传商户请求号。商户号和付款金额属于查询及通知，
 		// 如应答一并返回则核对原值，不能把本地金额补到报文中。
-		var receipt struct{ OrderAmount json.RawMessage }
-		if json.Unmarshal(raw, &receipt) != nil || f.RequestNo == "" || f.RequestNo != input["requestNo"] ||
-			!matchesAmountEcho(receipt.OrderAmount, input["orderAmount"]) {
+		if f.RequestNo == "" || f.RequestNo != input["requestNo"] ||
+			!matchesAmountEcho(f.OrderAmount, input["orderAmount"]) {
 			return nil, ErrIdentity
 		}
 	case "/rest/v1.0/balance/transfer_send":
@@ -390,11 +384,7 @@ func (c *Client) checkResult(route string, input map[string]string, raw json.Raw
 		if f.RefundRequestID == "" || f.RefundRequestID != input["refundRequestId"] {
 			return nil, ErrIdentity
 		}
-		var reply struct{ RefundAmount json.RawMessage }
-		if json.Unmarshal(raw, &reply) != nil {
-			return nil, paywire.ErrMessage
-		}
-		if !matchesAmountEcho(reply.RefundAmount, input["refundAmount"]) {
+		if !matchesAmountEcho(f.RefundAmount, input["refundAmount"]) {
 			return nil, ErrIdentity
 		}
 	case orderQueryPath, refundQueryPath, accountPayoutQueryPath:
