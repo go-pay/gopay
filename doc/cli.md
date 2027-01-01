@@ -625,6 +625,26 @@ gopay huifu withhold-pay --sys-id DEMO --product-id PRODUCT --amount 0.01 --requ
 
 离线计划核对输入。实际扣款前复验原始平台签名、金额、用户号、绑卡标识和原申请登记，核对回执文件字节，禁止修改或重新排版。回执包含用户号、绑卡标识和原始签名响应，Base64 不提供保密性。确认接口沿用原日期与请求号，只发验证码和所需字段。受理后通过 `quickpay-query` 查证，已知平台支付流水时加 `--transaction`。短信通知只报告 `observed` 或 `failed`。详细协议见[汇付快捷支付](huifu_quickpay.md)。
 
+### 汇付线上退款
+
+以下命令针对线上支付原单，不适用于扫码退款。提交和查询默认只生成离线计划，通知命令直接在本地验签。用 `--amount` 表示本次退款金额，用 `--original-amount` 表示原支付金额。两者均为元。接口不会读取商户自身的累计退款账本，提交前须核对已退和在途金额。
+
+```shell
+gopay huifu online-refund-submit --sys-id DEMO --product-id PRODUCT --request-no REF01 --request-date 20261201 --amount 0.01 --order-no ORDER01 --payment-date 20261130 --original-amount 1.00 --request-file ./device.json
+gopay huifu online-refund-query --sys-id DEMO --product-id PRODUCT --request-no REF01 --request-date 20261201 --amount 0.01
+gopay huifu online-refund-notify --sys-id DEMO --product-id PRODUCT --request-no REF01 --request-date 20261201 --amount 0.01 --order-no ORDER01 --payment-date 20261130 --original-amount 1.00 --request-file ./notification.json
+```
+
+线上申请要提供真实设备和风控信息，不能填网关、代理或服务器的 IP。以下数据仅供离线演示。
+
+示例文件 `device.json`
+
+```json
+{"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"},"risk_check_data":{"ip_addr":"192.0.2.1"}}
+```
+
+`--payment-transaction` 用于核对原支付平台流水，`--transaction` 用于核对本次退款的汇付流水。异步通知支持 JSON 和 `--format form` 原表单验签，只需平台公钥。网络中断或应答不完整时按原退款记录查证。详见[线上退款](huifu_online_refund.md)。
+
 ### 汇付绑卡、代扣绑卡与银行列表
 
 绑卡命令的卡号、证件号、手机号、验证码和用户号都从私有 JSON 文件或标准输入读取。它们不会进入命令摘要以外的标准输出，也不会写入错误信息。每个命令使用固定的汇付接口路径，不能通过参数替换为其他网关路径。

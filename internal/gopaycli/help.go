@@ -47,7 +47,7 @@ func (cmd command) required(k string) bool {
 		return cmd.name != "huifu request"
 	case "request-id":
 		return cmd.name != "shouxinyi balance-query"
-	case "pay-type", "snapshot-date", "into-acct-date-type":
+	case "pay-type", "snapshot-date", "into-acct-date-type", "payment-date":
 		return true
 	case "merchant-no":
 		return !strings.HasPrefix(cmd.name, "huifu ")
@@ -63,7 +63,8 @@ func (cmd command) required(k string) bool {
 		}
 		return true
 	case "original-amount":
-		return cmd.name == "huiju platform-refund-notify" || cmd.name == "huiju fastpay-refund-submit" || cmd.name == "huiju netbank-refund-submit"
+		return cmd.name == "huiju platform-refund-notify" || cmd.name == "huiju fastpay-refund-submit" || cmd.name == "huiju netbank-refund-submit" ||
+			cmd.name == "huifu online-refund-submit" || cmd.name == "huifu online-refund-notify"
 	case "request-file":
 		switch cmd.name {
 		case "yeepay cashier-order", "yeepay recharge-submit", "huiju aggregate-prepay", "huiju alipay-h5-form", "huiju face-query", "shouxinyi refund-submit", "shouxinyi withdraw-submit":
@@ -233,6 +234,10 @@ func (h *commandHelp) describe(provider string) {
 		add("只需平台公钥。短信通知不证明支付成功。--transaction 分别为支付流水或短信申请流水。")
 	case "huifu payment-notify":
 		add("只需平台公钥。默认 JSON，表单通知用 --format form。")
+	case "huifu online-refund-submit", "huifu online-refund-notify":
+		add("--order-no、--payment-date、--original-amount 和可选 --payment-transaction 对应原支付。--request-no、--request-date、--amount 对应退款申请。")
+	case "huifu online-refund-query":
+		add("按退款申请日期和流水查证。--transaction 只填已知的汇付退款流水。")
 	case "huifu card-bind", "huifu card-confirm", "huifu card-query", "huifu card-unbind", "huifu withhold-bind", "huifu withhold-page", "huifu withhold-query", "huifu bind-cardinfo-query", "huifu bank-query":
 		add("请求文件只在本地读取，不会出现在标准输出。卡号、证件号和手机号不写入错误信息。联网请求使用固定的 GoPay 路径，不接受命令行自定义路径。")
 	case "huifu quickpay-frontpay":

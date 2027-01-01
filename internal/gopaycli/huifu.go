@@ -17,6 +17,8 @@ func huifuCommands() []command {
 	const outgoing = settlement + " into-acct-date-type request-file notify-url"
 	const quick = huifuFlags + " request-date request-no amount order-type"
 	const notice = quick + " request-file sms-file format transaction"
+	const onlineRefund = huifuFlags + " request-date request-no amount"
+	const onlineOriginal = onlineRefund + " order-no payment-date payment-transaction original-amount request-file"
 	return []command{
 		{"huifu encashment-submit", submit, "从已配置的汇付账户取现到已绑定卡", outgoing, prepareSettlement},
 		{"huifu surrogate-submit", submit, "银行卡代发，账号与证件号交给 SDK 加密", outgoing + " encryption-key-file", prepareSettlement},
@@ -30,6 +32,9 @@ func huifuCommands() []command {
 		{"huifu quickpay-notify", verify, "验签快捷支付或充值通知并匹配原交易", notice, prepareHuifuQuickpay},
 		{"huifu quickpay-sms-notify", verify, "核验快捷短信结果，不确认扣款", notice, prepareHuifuQuickpay},
 		{"huifu quickpay-frontpay", submit, "汇付托管快捷支付页面下单", huifuFlags + " request-file launch-file amount", prepareHuifuFrontpay},
+		{"huifu online-refund-submit", submit, "申请普通线上交易退款，核对原支付和本次退款", onlineOriginal + " notify-url", prepareHuifuOnlineRefund},
+		{"huifu online-refund-query", query, "按原退款申请日期、请求号与金额查询线上退款", onlineRefund + " transaction", prepareHuifuOnlineRefund},
+		{"huifu online-refund-notify", verify, "验签线上退款通知并核对原支付和退款两份凭证", onlineOriginal + " format transaction", prepareHuifuOnlineRefund},
 		{"huifu withhold-pay", submit, "汇付 V2 代扣支付", huifuFlags + " request-file amount", prepareHuifuWithholdPay},
 		{"huifu card-bind", submit, "发起 V3 快捷绑卡申请", huifuFlags + " request-file", prepareHuifuQuickbuckle},
 		{"huifu card-confirm", submit, "使用用户验证码确认 V3 快捷绑卡", huifuFlags + " request-file", prepareHuifuQuickbuckle},

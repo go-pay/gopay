@@ -1,6 +1,7 @@
 package gopaycli
 
 import (
+	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
 	"os"
@@ -64,6 +65,14 @@ func TestCLIGuide(t *testing.T) {
 			}
 			var stdin string
 			dir := privateDir(t)
+			mode, outcome := "dry-run", "validated"
+			if command == "huifu online-refund-notify" {
+				_, platform := gatewayKeys(t, "HUIFU")
+				t.Setenv("GOPAY_HUIFU_MERCHANT_PRIVATE_KEY", "")
+				const data = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REF01","hf_seq_id":"HF","org_req_date":"20261130","org_req_seq_id":"ORDER01","org_ord_amt":"1.00","ord_amt":"0.01","trans_type":"TRANS_REFUND","resp_code":"00000000","trans_stat":"S"}`
+				fixtures["notification.json"] = `{"resp_data":` + data + `,"sign":"` + sign256(t, platform, data, base64.StdEncoding) + `"}`
+				mode, outcome = "verify", "succeeded"
+			}
 			for i := 2; i < len(args); i += 2 {
 				flag, value := args[i], args[i+1]
 				if flag != "--profile" && !strings.HasSuffix(flag, "-file") {
@@ -96,7 +105,7 @@ func TestCLIGuide(t *testing.T) {
 				}
 			}
 			res := invoke(t, runner{stateDir: dir}, args, stdin, 0)
-			if res.Sent || res.Live || res.Accepted || res.Mode != "dry-run" || res.Outcome != "validated" {
+			if res.Sent || res.Live || res.Accepted || res.Mode != mode || res.Outcome != outcome {
 				t.Errorf("unexpected outcome at line %d", lineNo+1)
 			}
 		})

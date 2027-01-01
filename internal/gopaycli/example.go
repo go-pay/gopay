@@ -11,6 +11,7 @@ import (
 var demoArguments = map[string]string{
 	"into-acct-date-type": "T1",
 	"snapshot-date":       "2020-01-02",
+	"payment-date":        "20261130",
 	"pay-type":            "BANK_TRANSFER",
 	"merchant-no":         "DEMO", "merchant-id": "DEMO", "sys-id": "DEMO", "product-id": "PRODUCT", "parent-merchant-no": "PARENT",
 	"order-no": "ORDER01", "request-id": "REQ01", "batch-no": "BATCH01", "request-no": "REQ01", "refund-no": "REF01", "order-id": "PAYMENT_SERIAL",
@@ -81,6 +82,8 @@ func exampleBody(command string) json.RawMessage {
 		s = `{"user_huifu_id":"DEMO_USER","card_bind_id":"DEMO_CARD","nucc_data":{"goods_short_name":"图书"},"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"},"risk_check_data":{"ip_addr":"192.0.2.1"}}`
 	case "huifu quickpay-confirm":
 		s = `{"sms_code":"000000"}`
+	case "huifu online-refund-submit":
+		s = `{"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"},"risk_check_data":{"ip_addr":"192.0.2.1"}}`
 	case "huifu quickpay-frontpay":
 		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"FRONT01","trans_amt":"0.01","order_type":"P","request_type":"P","notify_url":"https://shop.invalid/pay","extend_pay_data":{"goods_short_name":"图书","biz_tp":"100001","gw_chnnl_tp":"01"},"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"},"risk_check_data":{"ip_addr":"192.0.2.1"}}`
 	case "huifu withhold-pay":
