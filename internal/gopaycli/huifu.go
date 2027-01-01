@@ -195,11 +195,6 @@ func (c *call) huifuIdentity() error {
 	default:
 		return invalid("Huifu environment must be test or production")
 	}
-	u, err := url.Parse(target)
-	if err != nil {
-		return err
-	}
-	c.host = u.Host
 	c.merchant = a["merchant-no"]
 	if c.merchant == "" {
 		c.merchant = a["sys-id"]
@@ -208,6 +203,17 @@ func (c *call) huifuIdentity() error {
 		return invalid("invalid Huifu merchant, system or product")
 	}
 	c.Product = a["product-id"]
+	return c.setGatewayOrigin(target)
+}
+
+// A provider origin must remain a single HTTPS authority. In particular,
+// an SDK base URL change may not add embedded credentials or routing fields.
+func (c *call) setGatewayOrigin(target string) error {
+	u, err := url.Parse(target)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return invalid("invalid gateway origin")
+	}
+	c.host = u.Host
 	return nil
 }
 
