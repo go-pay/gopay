@@ -177,6 +177,13 @@ func (c *JoinClient) verifiedAggregatePost(ctx context.Context, endpoint, op str
 }
 
 func (c *JoinClient) buildAggregatePost(ctx context.Context, endpoint, op string, form url.Values, keys []string) (*http.Request, error) {
+	// url.Values.Get signs only the first value. Refuse ambiguous fields before
+	// signing so the transmitted form cannot contain additional values.
+	for _, values := range form {
+		if len(values) != 1 {
+			return nil, paywire.ErrMessage
+		}
+	}
 	var buf strings.Builder
 	for _, k := range keys {
 		buf.WriteString(form.Get(k))
@@ -220,14 +227,19 @@ func (c *JoinClient) sendAggregate(req *http.Request, op string, fields []string
 }
 
 func (c *JoinClient) verifyAggregate(ctx context.Context, op string, body []byte, fields []string) (OrderQueryEvidence, error) {
+	var m map[string]any
+	if err := paywire.DecodeObject(body, 2<<20, &m); err != nil {
+		return nil, err
+	}
+	return c.verifyAggregateFields(ctx, op, m, fields)
+}
+
+// verifyAggregateFields authenticates decoded form or JSON values in protocol order.
+func (c *JoinClient) verifyAggregateFields(ctx context.Context, op string, m map[string]any, fields []string) (OrderQueryEvidence, error) {
 	if ctx == nil || c == nil || c.aggregate == nil || c.MerchantNo == "" {
 		return nil, ErrInput
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	var m map[string]any
-	if err := paywire.DecodeObject(body, 2<<20, &m); err != nil {
 		return nil, err
 	}
 	signature, ok := m["hmac"].(string)

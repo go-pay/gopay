@@ -3,7 +3,6 @@ package huiju
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"slices"
 
 	"github.com/go-pay/gopay/internal/paywire"
@@ -30,21 +29,21 @@ func (c *JoinClient) notice(ctx context.Context, kind string, raw []byte, fields
 	if len(raw) > paywire.Limit {
 		return nil, paywire.ErrTooLarge
 	}
-	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
-		v, err := paywire.Form(raw)
-		if err != nil {
-			return nil, err
+	var out OrderQueryEvidence
+	var err error
+	if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+		out, err = c.verifyAggregate(ctx, kind, raw, fields)
+	} else {
+		v, parseErr := paywire.Form(raw)
+		if parseErr != nil {
+			return nil, parseErr
 		}
-		obj := make(map[string]string, len(v))
+		obj := make(map[string]any, len(v))
 		for k, vs := range v {
 			obj[k] = vs[0]
 		}
-		raw, err = json.Marshal(obj)
-		if err != nil {
-			return nil, paywire.ErrMessage
-		}
+		out, err = c.verifyAggregateFields(ctx, kind, obj, fields)
 	}
-	out, err := c.verifyAggregate(ctx, kind, raw, fields)
 	if err != nil {
 		return nil, err
 	}

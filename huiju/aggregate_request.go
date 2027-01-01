@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-
-	"github.com/go-pay/gopay/internal/paywire"
 )
 
 func validH5Launch(raw string) bool {
@@ -80,9 +78,6 @@ func (c *JoinClient) AlipayH5Form(ctx context.Context, bm BodyMap) (*AggregateFo
 	defer req.Body.Close()
 	params := make(map[string]string, len(form))
 	for k, v := range form {
-		if len(v) != 1 {
-			return nil, paywire.ErrMessage
-		}
 		params[k] = v[0]
 	}
 	return &AggregateForm{GatewayURL: req.URL.String(), Params: params}, nil
