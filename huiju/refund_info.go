@@ -3,7 +3,6 @@ package huiju
 import (
 	"context"
 	"net/url"
-	"strconv"
 
 	"github.com/go-pay/gopay"
 	"github.com/go-pay/gopay/internal/paywire"
@@ -95,13 +94,9 @@ func validRefundBalance(total, remain string) bool {
 	if !aggregateYuan.MatchString(total) || !aggregateYuan.MatchString(remain) {
 		return false
 	}
-	// 验证格式后，金额至多 16 位分。aggregateCents 用空串表示零。
-	a, err := strconv.ParseUint("0"+aggregateCents(total), 10, 64)
-	if err != nil {
-		return false
-	}
-	b, err := strconv.ParseUint("0"+aggregateCents(remain), 10, 64)
-	return err == nil && b <= a
+	// 以去除前导零后的整数分比较，零为空串。格式校验在前，避免把非法金额当成零。
+	a, b := aggregateCents(total), aggregateCents(remain)
+	return len(b) < len(a) || len(b) == len(a) && b <= a
 }
 
 func parseRefundInfo(data string) ([]gopay.BodyMap, error) {

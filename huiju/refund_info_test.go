@@ -19,6 +19,28 @@ const refundTotals = `"r1_MerchantNo":"M","r2_OrderNo":"ORDER","r3_OrderAmount":
 const refundInfo23 = `{"r0_Version":"2.3",` + refundTotals + `,"hmac":"a8d8cccb14f75c7d6b2706c8c7f77f68"}`
 const refundInfoNoVersion = `{` + refundTotals + `,"hmac":"374651fb11a12c6daba4046b7193a5ae"}`
 
+func TestRefundBalanceDecimalLimits(t *testing.T) {
+	for _, tc := range []struct {
+		total, remaining string
+		ok               bool
+	}{
+		{"0.00", "0", true},
+		{"0", "0.01", false},
+		{"10", "9.99", true},
+		{"9.99", "10", false},
+		{"99999999999999.99", "99999999999999.99", true},
+		{"99999999999999.98", "99999999999999.99", false},
+		{"99999999999999.99", "100000000000000.00", false},
+		{"1", "0.001", false},
+		{"1", "-1", false},
+		{"1", "1e0", false},
+	} {
+		if validRefundBalance(tc.total, tc.remaining) != tc.ok {
+			t.Errorf("unexpected balance for %s of %s", tc.remaining, tc.total)
+		}
+	}
+}
+
 func refundInfoClient(t *testing.T, raw string, withVersion bool) *JoinClient {
 	t.Helper()
 	c := New("M", "fixture-secret", true)

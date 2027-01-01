@@ -51,6 +51,33 @@ func mockRefund(t *testing.T, c *JoinClient, path, version, signature, result st
 	})
 }
 
+func TestRefundSubmissionIdentity(t *testing.T) {
+	req := RefundRequest{OrderNo: "ORDER", RefundNo: "REFUND", Amount: "0.20", FundsAccount: "ADVANCE"}
+	if _, err := (*JoinClient)(nil).SubmitRefund(t.Context(), req); !errors.Is(err, ErrInput) {
+		t.Fatal("missing client", err)
+	}
+	for _, tc := range []struct{ field, value string }{
+		{"r0_Version", "2.1"}, {"r2_OrderNo", "OTHER"}, {"r3_RefundOrderNo", "OTHER"},
+		{"r4_RefundAmount", "0.21"}, {"r5_RefundTrxNo", ""}, {"re_FundsAccount", "SETTLED"},
+		{"ra_Status", "10083001"}, {"rb_Code", "110"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			c := New("M", "fixture-secret", true)
+			v := map[string]string{"r0_Version": "2.4", "r1_MerchantNo": "M", "r2_OrderNo": "ORDER",
+				"r3_RefundOrderNo": "REFUND", "r4_RefundAmount": "0.20", "r5_RefundTrxNo": "S",
+				"ra_Status": "100", "rb_Code": "100", "re_FundsAccount": "ADVANCE"}
+			v[tc.field] = tc.value
+			c.SetHTTPClient(&http.Client{Transport: queryFixtureTransport(func(r *http.Request) (*http.Response, error) {
+				body := legacyResponseBody(refundResponseFields, v)
+				return &http.Response{StatusCode: http.StatusOK, Request: r, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})})
+			if result, err := c.SubmitRefund(t.Context(), req); result != nil || !errors.Is(err, ErrIdentity) {
+				t.Fatal("unexpected signed refund accepted", err)
+			}
+		})
+	}
+}
+
 func TestRefundVersions(t *testing.T) {
 	var req = RefundRequest{OrderNo: "O", RefundNo: "R", Amount: "1.20", Reason: "a + b", NotifyURL: "https://notify.invalid/refund", FundsAccount: "ADVANCE"}
 	for _, tc := range []struct{ version, submitSign, querySign, query, notify, otherQuery, otherNotify string }{
