@@ -63,7 +63,7 @@ func (n *AsyncNotify) CheckPayment(original ScanpayOrder) error {
 		return err
 	}
 	if n == nil || !successCode(n.Data["resp_code"]) || !original.matches(n.Data, false) ||
-		n.Data["trans_type"] == "QUICK_PAY" || n.Data["trans_type"] == "QUICK_PAY_APPLY" || n.Data["sms_send_stat"] != nil ||
+		n.Data["trans_type"] == "QUICK_PAY" || n.nonPayment() ||
 		n.Data["trans_stat"] != "S" && n.Data["trans_stat"] != "F" {
 		return ErrIdentity
 	}

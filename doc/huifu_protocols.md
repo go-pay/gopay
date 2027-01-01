@@ -27,6 +27,7 @@ GoPay `huifu` 使用汇付官方 BSPay SDK 作为协议依赖，同时自己维�
 | 退款查询 | `ScanpayRefundQuery` | 原退款请求与最终状态 |
 | 关闭订单 | `ScanpayClose` | 仅未完成原订单 |
 | 网银查单 | `OnlinePaymentQuery` | 原请求和产品 |
+| [线上交易退款](huifu_online_refund.md) | `OnlinePaymentRefund`、`OnlinePaymentRefundQuery`、`V2OnlinePaymentRefundQueryDetail`、`CheckOnlineRefund` | 分开保存原支付与退款申请，按签名内日期、金额、订单和平台流水核对 |
 | 托管快捷 | `QuickpayFrontpay` | 页面调起结果不是到账证据 |
 | 代扣支付 | `WithholdPay` | 已绑定用户、绑卡标识、金额、风控扩展和原请求流水 |
 | [卡基快捷](huifu_quickpay.md) | `V3QuickpaySmsSend`、`VerifyQuickpaySMS`、`V3QuickpayPay`、`V2QuickpayQueryDetail` | 绑定短信回执、用户、卡标识和原金额，区分支付与充值 |

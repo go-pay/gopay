@@ -116,6 +116,20 @@ func requestMapWithOptions(request any, allowProductID bool) (map[string]any, er
 		if !ok {
 			return nil, errors.New("汇付扩展字段格式无效")
 		}
+		// BSPay V2 线上退款把原交易日期和定位键都放在扩展对象里。
+		// 只对指定模型按固定字段提取，不能让 map 遍历顺序影响校验。
+		switch request.(type) {
+		case OnlinePaymentRefundRequest, *OnlinePaymentRefundRequest:
+			for _, k := range []string{"org_req_date", "org_req_seq_id", "org_hf_seq_id"} {
+				if v, ok := extra[k]; ok {
+					if k == "org_req_date" && !validDate(v) || k != "org_req_date" && !tradeID(v, 128) {
+						return nil, errOnlineRefund
+					}
+					data[k] = v
+					delete(extra, k)
+				}
+			}
+		}
 		for k, v := range extra {
 			folded := strings.ToLower(k)
 			if !validField(k) || fields[folded] || envelopeField(folded) || (evidenceField(folded) && !originalSelector(k, data)) {

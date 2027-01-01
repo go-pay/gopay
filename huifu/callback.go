@@ -114,11 +114,18 @@ func (c *Client) signedNotification(m map[string]json.RawMessage) (*AsyncNotify,
 	return &AsyncNotify{RespCode: code, RespDesc: desc, Sign: sign, DataRaw: raw, Data: data}, nil
 }
 
+// 退款、充值和短信结果也可能具有成功状态，不能通过收单入口确认付款。
+func (n *AsyncNotify) nonPayment() bool {
+	return n.Data["trans_type"] == "TRANS_REFUND" || n.Data["trans_type"] == "QUICK_RECHARGE" ||
+		n.Data["trans_type"] == "QUICK_PAY_APPLY" || n.Data["sms_send_stat"] != nil ||
+		n.Data["org_ord_amt"] != nil || n.Data["actual_ref_amt"] != nil
+}
+
 // IsPaySuccess 仅判断已验签业务数据中的响应码和交易状态。
 // 使用前仍需确认通知产品，核对本地请求日期、请求流水号、金额与交易流水。
 func (n *AsyncNotify) IsPaySuccess() bool {
 	return n != nil && successCode(n.Data["resp_code"]) && n.Data["trans_stat"] == "S" &&
-		n.Data["trans_type"] != "QUICK_PAY_APPLY" && n.Data["sms_send_stat"] == nil &&
+		!n.nonPayment() &&
 		n.Data["order_type"] != "R" && n.Data["cash_amt"] == nil && n.Data["re_exchange"] != "Y"
 }
 
