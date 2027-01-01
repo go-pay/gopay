@@ -17,9 +17,6 @@ func parseBatchRemitResult(r *FastpayResp, batchNo, method string) (*BatchRemitR
 	if r == nil {
 		return nil, ErrInput
 	}
-	if r.BizCode != "JS000000" || method != "" && !r.AcceptOK() {
-		return nil, &RemitError{r.RespCode, r.BizCode}
-	}
 	var envelope map[string]json.RawMessage
 	if json.Unmarshal([]byte(r.Raw), &envelope) != nil {
 		return nil, paywire.ErrMessage
@@ -33,6 +30,9 @@ func parseBatchRemitResult(r *FastpayResp, batchNo, method string) (*BatchRemitR
 		}
 	} else if r.Method != "" && r.Method != method {
 		return nil, ErrIdentity
+	}
+	if r.BizCode != "JS000000" || method != "" && !r.AcceptOK() {
+		return nil, newRemitError(r)
 	}
 	var result BatchRemitResult
 	if err := paywire.DecodeObject([]byte(r.DataRaw), maxGatewayBody, &result); err != nil {

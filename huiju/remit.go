@@ -3,6 +3,8 @@ package huiju
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -34,10 +36,30 @@ type RemitResult struct {
 	CompletedAt   string     `json:"complete_time"`
 	TradeMerchant string     `json:"trade_merchant_no"`
 	ErrorCode     string     `json:"err_code"`
+	// ResponseSHA256 is the digest of the authenticated wire response, not a payment status.
+	ResponseSHA256 string `json:"-"`
 }
 
 // RemitError preserves the signed acceptance codes without exposing a bank message.
-type RemitError struct{ ResponseCode, BusinessCode string }
+type RemitError struct {
+	ResponseCode, BusinessCode string
+	ResponseSHA256             string `json:"-"`
+	// HasData distinguishes a rejection with no transaction details from an
+	// error carrying an order or other evidence that requires reconciliation.
+	HasData bool `json:"-"`
+}
+
+func remitDigest(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func newRemitError(r *FastpayResp) *RemitError {
+	return &RemitError{
+		ResponseCode: r.RespCode, BusinessCode: r.BizCode,
+		ResponseSHA256: remitDigest(r.Raw), HasData: len(r.Data) != 0,
+	}
+}
 
 func (e *RemitError) Error() string { return "joinpay: remit request not confirmed" }
 
@@ -109,19 +131,22 @@ func (c *FastpayClient) VerifyRemitNotify(ctx context.Context, raw []byte, x Rem
 }
 
 func (c *FastpayClient) remitResult(ctx context.Context, r *FastpayResp, op string, x RemitRequest) (*RemitResult, error) {
-	if r == nil {
+	if ctx == nil || r == nil {
 		return nil, ErrInput
 	}
+	var envelope map[string]json.RawMessage
+	if json.Unmarshal([]byte(r.Raw), &envelope) != nil || envelope["version"] != nil && rawJSONToString(envelope["version"]) != "2.0" {
+		return nil, ErrIdentity
+	}
 	if op == "" {
-		var envelope map[string]json.RawMessage
-		if json.Unmarshal([]byte(r.Raw), &envelope) != nil || envelope["resp_code"] != nil || r.Method != "" && r.Method != MethodRemit {
+		if envelope["resp_code"] != nil || r.Method != "" && r.Method != MethodRemit {
 			return nil, ErrIdentity
 		}
 	} else if r.Method != "" && r.Method != op {
 		return nil, ErrIdentity
 	}
 	if r.BizCode != "JS000000" || op != "" && !r.AcceptOK() {
-		return nil, &RemitError{r.RespCode, r.BizCode}
+		return nil, newRemitError(r)
 	}
 	for k := range r.Data {
 		if k != strings.ToLower(k) {
@@ -138,6 +163,7 @@ func (c *FastpayClient) remitResult(ctx context.Context, r *FastpayResp, op stri
 	if unresolvedRemit(out.ErrorCode) {
 		return nil, errors.New("joinpay: unresolved remit result")
 	}
+	out.ResponseSHA256 = remitDigest(r.Raw)
 	if op == MethodRemit || out.Status == "214" {
 		if op == MethodRemit {
 			if out.Status != "201" && out.Status != "204" || out.Status == "201" && out.ErrorCode != "" {
