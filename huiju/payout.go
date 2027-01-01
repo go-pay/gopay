@@ -229,30 +229,43 @@ func (c *JoinClient) AdvanceQuery(b BodyMap) ([]byte, error) {
 
 // VerifyLegacyPayoutNotify 验证旧代付通知签名和基本身份。按完整原指令核对使用 VerifyLegacyPayoutNotifyDetail。
 func (c *JoinClient) VerifyLegacyPayoutNotify(raw []byte) (*LegacyPayoutNotify, error) {
+	n, _, err := c.legacyPayoutNotify(raw)
+	return n, err
+}
+
+func (c *JoinClient) legacyPayoutNotify(raw []byte) (*LegacyPayoutNotify, map[string]any, error) {
 	if c == nil || c.apiKey == "" {
-		return nil, ErrInput
+		return nil, nil, ErrInput
+	}
+	var fields map[string]any
+	if err := paywire.DecodeObject(raw, maxGatewayBody, &fields); err != nil {
+		return nil, nil, err
 	}
 	var n LegacyPayoutNotify
-	if err := paywire.DecodeObject(raw, maxGatewayBody, &n); err != nil {
-		return nil, err
+	if err := json.Unmarshal(raw, &n); err != nil {
+		return nil, nil, paywire.ErrMessage
+	}
+	// encoding/json 会接受大小写不同的字段名；身份字段须按签名表原名出现。
+	if fields["userNo"] != n.UserNo || fields["merchantOrderNo"] != n.MerchantOrderNo || fields["hmac"] != n.Hmac {
+		return nil, nil, ErrIdentity
 	}
 	if ok, _ := Verify(&n, c.apiKey); !ok {
-		return nil, gopay.VerifySignatureErr
+		return nil, nil, gopay.VerifySignatureErr
 	}
 	if n.UserNo != c.MerchantNo || !legacyNumber.MatchString(n.MerchantOrderNo) || aggregateCents(string(n.PaidAmount)) == "" {
-		return nil, ErrIdentity
+		return nil, nil, ErrIdentity
 	}
 	switch n.Status {
 	case "205":
 		if n.ErrorCode != "" {
-			return nil, ErrIdentity
+			return nil, nil, ErrIdentity
 		}
 	case "204", "208":
 		if unresolvedRemit(n.ErrorCode) {
-			return nil, ErrIdentity
+			return nil, nil, ErrIdentity
 		}
 	default:
-		return nil, ErrIdentity
+		return nil, nil, ErrIdentity
 	}
-	return &n, nil
+	return &n, fields, nil
 }

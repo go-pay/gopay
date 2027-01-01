@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-
-	"github.com/go-pay/gopay/internal/paywire"
 )
 
 // LegacyPayoutNotifySuccess 仅用于 104 号旧代付通知，验签并可靠接收后返回这份 JSON。
@@ -69,11 +67,8 @@ func (c *JoinClient) VerifyLegacyPayoutNotifyDetail(raw []byte, original LegacyP
 	if err := original.Validate(); err != nil {
 		return nil, err
 	}
-	if _, err := c.VerifyLegacyPayoutNotify(raw); err != nil {
-		return nil, err
-	}
-	var fields map[string]any
-	if err := paywire.DecodeObject(raw, maxGatewayBody, &fields); err != nil {
+	_, fields, err := c.legacyPayoutNotify(raw)
+	if err != nil {
 		return nil, err
 	}
 	return original.check(fields, true)
