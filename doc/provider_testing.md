@@ -55,6 +55,16 @@ go run -mod=readonly ./internal/paycheck fuzz 30s
 
 第一条检查依赖、格式、vet、构建、覆盖率、随机顺序和竞态。根据当前平台实际选中的测试源码，核对顶层测试、模糊测试种子和可执行示例。出现 `skipped`、`failed`、`missing` 非零或空包即失败。第二条发现所有受维护的模糊测试目标并分别给出执行次数，每个目标独立计时。
 
+普通测试还会逐包输出 `statements` 和 `uncovered`。每个目标包都须有可执行语句且 `uncovered=0`。如报告指向未覆盖的位置，可在隔离环境复查对应包，例如：
+
+```bash
+go test -mod=readonly -count=1 -covermode=atomic -coverprofile=coverage.out ./huiju
+go tool cover -func=coverage.out
+awk '$2 > 0 && $3 == 0' coverage.out
+```
+
+覆盖文件是本地临时产物。修复时核对实际请求、签名字段和返回结果，保留原单核查、金额上限与异常处理。即使显示 `100.0%`，门禁也会根据原始计数拒绝四舍五入掩盖的漏测语句。
+
 工具输出的 `-test.shuffle` 种子可用于重现同一包内的执行顺序。复查时用同一提交和工具链，结合 `go test -mod=readonly -shuffle=<种子> -count=1` 指定出错包。不要将原始失败日志、密钥、证件、账户资料或完整银行响应粘贴到评审和示例中。
 
 ## 验收范围
