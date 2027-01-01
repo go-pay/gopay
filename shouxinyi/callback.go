@@ -66,12 +66,9 @@ func (c *Client) authenticatedPayload(body []byte, encryptKey string) ([]byte, m
 	if err != nil {
 		return nil, nil, err
 	}
-	if err = c.authenticate(raw, false); err != nil {
+	fields, err := c.authenticatedFields(raw, false)
+	if err != nil {
 		return nil, nil, err
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil {
-		return nil, nil, paywire.ErrMessage
 	}
 	return raw, fields, nil
 }

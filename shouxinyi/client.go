@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/go-pay/gopay"
@@ -180,9 +181,6 @@ func (c *Client) buildEnvelope(ctx context.Context, path, id string, req any) (*
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !paywire.Path(path) || !paywire.BaseURL(c.BaseURL()) {
-		return nil, paywire.ErrEndpoint
-	}
 	if !(id == "" && (path == BalanceQuery || path == AccountSnapshotQuery)) && !validRequestID(id) {
 		return nil, ErrInput
 	}
@@ -205,27 +203,18 @@ func (c *Client) buildEnvelope(ctx context.Context, path, id string, req any) (*
 	if err != nil {
 		return nil, gopay.SignatureErr
 	}
-	fields["hmac"], err = json.Marshal(signature)
-	if err != nil {
-		return nil, gopay.SignatureErr
-	}
+	// Sign produces standard Base64. Marshal the complete object once, retaining
+	// the exact numeric values from the original request.
+	fields["hmac"] = json.RawMessage(strconv.Quote(signature))
 	plain, err := json.Marshal(fields)
 	if err != nil || len(plain) > maxResponseBody {
 		return nil, ErrInput
 	}
-	key, err := utils.GenerateRandomString(AesKeyLength)
+	encryptedKey, encryptedBody, err := c.encryptRequest(plain, utils.GenerateRandomString)
 	if err != nil {
-		return nil, gopay.SignatureErr
+		return nil, err
 	}
-	encryptedKey, err := utils.PublicEncrypt(key, c.publicKey)
-	if err != nil {
-		return nil, gopay.SignatureErr
-	}
-	encryptedBody, err := utils.AesECBEncrypt(string(plain), key)
-	if err != nil {
-		return nil, gopay.SignatureErr
-	}
-	r, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL()+path, strings.NewReader(encryptedBody))
+	r, err := c.newPostRequest(ctx, path, encryptedBody)
 	if err != nil {
 		return nil, paywire.ErrEndpoint
 	}
@@ -239,6 +228,32 @@ func (c *Client) buildEnvelope(ctx context.Context, path, id string, req any) (*
 		r.Header.Set("partnerId", c.PartnerID)
 	}
 	return r, nil
+}
+
+// encryptRequest creates a new session per request and returns neither field
+// unless both the header and the body are ready.
+func (c *Client) encryptRequest(plain []byte, session func(int) (string, error)) (string, string, error) {
+	key, err := session(AesKeyLength)
+	if err != nil {
+		return "", "", gopay.SignatureErr
+	}
+	header, err := utils.PublicEncrypt(key, c.publicKey)
+	if err != nil {
+		return "", "", gopay.SignatureErr
+	}
+	body, err := utils.AesECBEncrypt(string(plain), key)
+	if err != nil || len(key) != AesKeyLength {
+		return "", "", gopay.SignatureErr
+	}
+	return header, body, nil
+}
+
+func (c *Client) newPostRequest(ctx context.Context, path, body string) (*http.Request, error) {
+	base := c.BaseURL()
+	if !paywire.Path(path) || !paywire.BaseURL(base) {
+		return nil, paywire.ErrEndpoint
+	}
+	return http.NewRequestWithContext(ctx, http.MethodPost, base+path, strings.NewReader(body))
 }
 
 // ExecuteRequest 保留无 context 的请求入口。

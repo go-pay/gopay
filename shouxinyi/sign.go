@@ -32,7 +32,7 @@ func validWireNames(fields map[string]json.RawMessage) bool {
 			"code", "orderId", "totalRefundAmount", "totalRefundCount", "feeAmount",
 			"orderSplitAmount", "canSplitAmount", "redirectUrl", "scanCode", "scanCodeUrl",
 			"appParams", "jsString", "openLink", "paymentOrderId", "wechatId",
-			"tradeNo", "token",
+			"tradeNo", "token", "realBankRequestNumber", "realBankSerialNumber",
 		} {
 			if key != canonical && strings.EqualFold(key, canonical) {
 				return false
@@ -83,26 +83,31 @@ func (c *Client) openEnvelope(body []byte, encryptKey string) ([]byte, error) {
 }
 
 func (c *Client) authenticate(plain []byte, allowError bool) error {
+	_, err := c.authenticatedFields(plain, allowError)
+	return err
+}
+
+func (c *Client) authenticatedFields(plain []byte, allowError bool) (map[string]json.RawMessage, error) {
 	var fields map[string]json.RawMessage
 	if err := paywire.DecodeObject(plain, maxResponseBody, &fields); err != nil {
-		return fmt.Errorf("解析响应明文JSON失败: %w", err)
+		return nil, fmt.Errorf("解析响应明文JSON失败: %w", err)
 	}
 	if !validWireNames(fields) {
-		return paywire.ErrMessage
+		return nil, paywire.ErrMessage
 	}
 	var sig string
 	if fields["hmac"] != nil && json.Unmarshal(fields["hmac"], &sig) != nil {
-		return paywire.ErrMessage
+		return nil, paywire.ErrMessage
 	}
 	if sig == "" {
 		if allowError && string(fields["status"]) == `"ERROR"` {
-			return nil
+			return fields, nil
 		}
-		return fmt.Errorf("首信易响应缺少签名: %w", gopay.VerifySignatureErr)
+		return nil, fmt.Errorf("首信易响应缺少签名: %w", gopay.VerifySignatureErr)
 	}
 	source, err := utils.GetDelJson(string(plain), "hmac")
 	if err != nil || utils.VerifySign(utils.Sha1(source), c.publicKey, sig) != nil {
-		return fmt.Errorf("首信易响应签名验证失败: %w", gopay.VerifySignatureErr)
+		return nil, fmt.Errorf("首信易响应签名验证失败: %w", gopay.VerifySignatureErr)
 	}
-	return nil
+	return fields, nil
 }
