@@ -15,6 +15,8 @@ import (
 
 var errRSAInput = errors.New("首信易 RSA 密钥或数据无效")
 
+var signPKCS1v15 = rsa.SignPKCS1v15
+
 func validPublicKey(key *rsa.PublicKey) bool {
 	return key != nil && key.N != nil && key.N.Sign() > 0 && key.E >= 3 && key.E%2 == 1
 }
@@ -47,7 +49,7 @@ func Sign(data string, privateKey *rsa.PrivateKey) (string, error) {
 		return "", errRSAInput
 	}
 	hash := md5.Sum(digest)
-	signature, err := rsa.SignPKCS1v15(rand.Reader, privateKey, crypto.MD5, hash[:])
+	signature, err := signPKCS1v15(rand.Reader, privateKey, crypto.MD5, hash[:])
 	if err != nil {
 		return "", errRSAInput
 	}
