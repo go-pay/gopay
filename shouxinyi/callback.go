@@ -15,7 +15,7 @@ type CallbackEnvelope struct {
 // the signed payload to this client merchant. encryptKey is the HTTP header
 // value supplied by 首信易.
 func (c *Client) VerifyCallback(body []byte, encryptKey string) (*CallbackData, error) {
-	plain, err := c.decryptAndVerifyCallback(body, encryptKey)
+	plain, err := c.decryptAndVerifyCallback(body, encryptKey, Pay)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +33,7 @@ func (c *Client) VerifyCallback(body []byte, encryptKey string) (*CallbackData, 
 // VerifyTransferCallback decrypts and verifies a single-transfer terminal
 // callback. It keeps transfer notifications separate from payment callbacks.
 func (c *Client) VerifyTransferCallback(body []byte, encryptKey string) (*TransferNotify, error) {
-	plain, err := c.decryptAndVerifyCallback(body, encryptKey)
+	plain, err := c.decryptAndVerifyCallback(body, encryptKey, TransferSingleOrder)
 	if err != nil {
 		return nil, err
 	}
@@ -48,14 +48,16 @@ func (c *Client) VerifyTransferCallback(body []byte, encryptKey string) (*Transf
 	return &notify, nil
 }
 
-func (c *Client) decryptAndVerifyCallback(body []byte, encryptKey string) ([]byte, error) {
+func (c *Client) decryptAndVerifyCallback(body []byte, encryptKey, product string) ([]byte, error) {
 	raw, fields, err := c.authenticatedPayload(body, encryptKey)
 	if err != nil {
 		return nil, err
 	}
 	// 代付退票也可能为 SUCCESS。不能把退票原因忽略后当作正常到账或原路退款。
 	if fields["reason"] != nil || fields["withdrawAmount"] != nil || fields["withdrawStatus"] != nil ||
-		(fields["orderAmount"] != nil) == (fields["amount"] != nil) {
+		fields["receivedAmount"] != nil || product != Refund && fields["orderId"] != nil ||
+		(product == Pay && (fields["orderAmount"] == nil || fields["amount"] != nil || fields["currency"] != nil)) ||
+		(product != Pay && (fields["amount"] == nil || fields["orderAmount"] != nil || fields["orderCurrency"] != nil)) {
 		return nil, ErrIdentity
 	}
 	return raw, nil

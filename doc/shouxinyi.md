@@ -168,6 +168,8 @@ result, err := client.SingleTransfer(&shouxinyi.TransferOrder{
 
 支付回调用 `VerifyCallback`，代付回调用 `VerifyTransferCallback`。退款回调用 `VerifyRefundCallback(body, encryptKey, refundID, amountFen)`，从已保存的退款记录读取 `refundID` 和 `amountFen`。
 
+如果退款请求号只在密文内，先在独立退款路由上调用 `ParseRefundCallback(body, encryptKey)`。它校验信封、签名、商户和退款终态字段。用返回的 `RequestId` 查找本地原退款，核对原产品、商户、金额、原支付流水和退款流水。退款与代付通知可能使用相同字段，不能只凭通知形状确认退款。缺少必要关联时用 `QueryRefundDetail` 复核。不要把通知自身的金额当作本地预期金额传回验签接口。
+
 ```go
 payment, err := client.VerifyCallback(rawBody, request.Header.Get("encryptKey"))
 if err != nil {

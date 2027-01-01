@@ -11,6 +11,39 @@ func sampleRefund() RefundOrder {
 	return RefundOrder{RequestId: "R", Amount: "10", OrderId: "PAY-SERIAL", NotifyUrl: "https://shop.invalid/refund"}
 }
 
+func TestParseRefundCallbackForOriginalLookup(t *testing.T) {
+	f := newMerchantFixture(t)
+	const raw = `{"merchantId":"M","partnerId":"P","requestId":"R","orderId":"PAY","serialNumber":"REF","amount":"10","currency":"CNY","status":"SUCCESS"}`
+	const canonical = "10#CNY#M#PAY#P#R#REF#SUCCESS#"
+	body, key := f.reply(t, raw, canonical)
+	n, err := f.client.ParseRefundCallback(body, key)
+	if err != nil || n == nil || n.RequestId != "R" || n.OrderId != "PAY" || n.SerialNumber != "REF" || n.Amount != "10" {
+		t.Fatal("missing authenticated refund identity", err)
+	}
+	if v, err := f.client.VerifyTransferCallback(body, key); v != nil || !errors.Is(err, ErrIdentity) {
+		t.Fatal("refund with payment reference accepted as transfer", err)
+	}
+	if v, err := f.client.VerifyCallback(body, key); v != nil || !errors.Is(err, ErrIdentity) {
+		t.Fatal("refund accepted as payment", err)
+	}
+	if v, err := f.client.VerifyRefundCallback(body, key, "R", "11"); v != nil || !errors.Is(err, ErrIdentity) {
+		t.Fatal("unmatched refund amount accepted", err)
+	}
+	for _, tc := range []struct{ body, source string }{
+		{strings.Replace(raw, `"R"`, `""`, 1), "10#CNY#M#PAY#P#REF#SUCCESS#"},
+		{strings.Replace(raw, `"PAY"`, `"bad id"`, 1), "10#CNY#M#bad id#P#R#REF#SUCCESS#"},
+		{strings.Replace(raw, "PAY", strings.Repeat("X", 33), 1), strings.Replace(canonical, "PAY", strings.Repeat("X", 33), 1)},
+		{strings.Replace(raw, `"M"`, `"X"`, 1), "10#CNY#X#PAY#P#R#REF#SUCCESS#"},
+		{strings.Replace(raw, "{", `{"orderCurrency":"CNY",`, 1), "10#CNY#M#CNY#PAY#P#R#REF#SUCCESS#"},
+		{strings.Replace(raw, "{", `{"receivedAmount":"10",`, 1), "10#CNY#M#PAY#P#10#R#REF#SUCCESS#"},
+	} {
+		b, k := f.reply(t, tc.body, tc.source)
+		if v, err := f.client.ParseRefundCallback(b, k); v != nil || !errors.Is(err, ErrIdentity) {
+			t.Error("invalid signed refund identity", err)
+		}
+	}
+}
+
 func TestRefundSubmissionAndQuery(t *testing.T) {
 	f := newMerchantFixture(t)
 	req := sampleRefund()

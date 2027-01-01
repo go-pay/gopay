@@ -104,7 +104,21 @@ func (c *Client) VerifyRefundCallback(body []byte, encryptKey, requestID, amount
 	if !validRequestID(requestID) || !validFen(amount) {
 		return nil, ErrInput
 	}
-	plain, err := c.decryptAndVerifyCallback(body, encryptKey)
+	n, err := c.ParseRefundCallback(body, encryptKey)
+	if err != nil {
+		return nil, err
+	}
+	if n.RequestId != requestID || n.Amount != amount {
+		return nil, ErrIdentity
+	}
+	return n, nil
+}
+
+// ParseRefundCallback 解密退款通知，验证签名、商户及终态字段。
+// 当请求号仅在信封内时，用返回的 RequestId 查找本地退款记录，再核对产品、
+// 原支付流水、金额和退款流水。退款与代付可能同形，单凭解析成功不能入账。
+func (c *Client) ParseRefundCallback(body []byte, encryptKey string) (*RefundNotify, error) {
+	plain, err := c.decryptAndVerifyCallback(body, encryptKey, Refund)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +126,8 @@ func (c *Client) VerifyRefundCallback(body []byte, encryptKey, requestID, amount
 	if err := json.Unmarshal(plain, &n); err != nil {
 		return nil, paywire.ErrMessage
 	}
-	if n.MerchantId != c.MerchantID || n.PartnerId != "" && n.PartnerId != c.PartnerID || n.RequestId != requestID || n.Amount != amount ||
+	if n.MerchantId != c.MerchantID || n.PartnerId != "" && n.PartnerId != c.PartnerID ||
+		!validRequestID(n.RequestId) || !validHeaderIdentity(n.OrderId, false) || len(n.OrderId) > 32 ||
 		!validRefundResult(n.RefundData, n.Status, false) {
 		return nil, ErrIdentity
 	}

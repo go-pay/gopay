@@ -33,7 +33,7 @@ type RefundResponse struct {
 	ResponseObject
 }
 
-// RefundNotify 只表示已验签并核对原退款请求的终态通知。
+// RefundNotify 表示已验签的退款终态通知。原退款请求号和金额可用 VerifyRefundCallback 核对。
 type RefundNotify struct {
 	RefundData
 	Status string `json:"status"`

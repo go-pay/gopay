@@ -37,7 +37,8 @@ sequenceDiagram
 | 取消订单 | `CancelOrder` | 接口调用成功后另查原订单终态 |
 | 退款申请 | `ValidateRefund`、`Refund` | 绑定原支付流水和独立退款请求号，受理后另查证 |
 | 退款查询 | `QueryRefund`、`QueryRefundDetail` | 按退款请求号查询，核对申请金额 |
-| 退款回调 | `VerifyRefundCallback` | 仅接受已保存退款请求的终态 |
+| 退款回调 | `VerifyRefundCallback` | 根据已保存的退款号和金额核对终态 |
+| 退款回调按号定位 | `ParseRefundCallback` | 请求号只在密文中时先验签、核商户、读出请求号，仍须匹配本地原退款 |
 | 分账模型 | `SplitOrder`、相关响应模型 | 按平台返回的分账证据对账 |
 | 单笔代付 | `SingleTransfer` | 提交受理，不代表到账 |
 | 商户提现 | `Withdraw`、`QueryWithdrawDetail`、`VerifyWithdrawCallback` | 提现至商户已绑定的结算卡，按 `withdrawStatus` 判断结果 |
