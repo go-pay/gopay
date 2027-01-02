@@ -64,3 +64,10 @@ jobs:
 
       - name: Test
         run: go test -short -v ./...
+
+      - name: Verify payment providers offline
+        env:
+          GOPROXY: "off"
+          GOWORK: "off"
+          GOTOOLCHAIN: local
+        run: go run -mod=readonly ./internal/paycheck ci

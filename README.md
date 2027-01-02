@@ -58,6 +58,12 @@ func main() {
 * #### [Paypal支付](https://github.com/go-pay/gopay/blob/main/doc/paypal.md)
 * #### [Apple支付校验](https://github.com/go-pay/gopay/blob/main/doc/apple.md)
 * #### [扫呗支付](https://github.com/go-pay/gopay/blob/main/doc/saobei.md)
+* #### [易宝支付](doc/yeepay.md)
+* #### [汇聚支付](doc/huiju.md)
+* #### [汇付支付](doc/huifu.md)
+* #### [首信易支付](doc/shouxinyi.md)
+* #### [GoPay 命令行](doc/cli.md)
+* #### [支付接入测试](doc/provider_testing.md)
 
 ---
 
