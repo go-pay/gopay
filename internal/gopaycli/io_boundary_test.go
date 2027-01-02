@@ -86,6 +86,69 @@ func TestPrivateStateDirectorySelection(t *testing.T) {
 	}
 }
 
+func TestPrivateStateDirectoryPermissionPolicy(t *testing.T) {
+	dir := privateDir(t)
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !privateStateDirectory(info, true) || runtime.GOOS != "windows" && !privateStateDirectory(info, false) {
+		t.Fatal("private directory rejected")
+	}
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	fileInfo, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if privateStateDirectory(fileInfo, true) || privateStateDirectory(fileInfo, false) || privateStateDirectory(nil, false) {
+		t.Fatal("non-directory accepted")
+	}
+	if root, err := openStateRootWith(filepath.Join(dir, "lstat-failure"), func(string) (os.FileInfo, error) {
+		return nil, os.ErrPermission
+	}); err == nil || root != nil {
+		t.Fatal("Lstat failure accepted")
+	}
+	root, err := openStateRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := syncStateRootWith(root, true, func(*os.File) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	syncFile := filepath.Join(dir, "sync")
+	if err := os.WriteFile(syncFile, []byte("sync"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncStateRootWith(syncOnlyRoot{path: syncFile}, false, func(*os.File) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncStateRootWith(failingReservationRoot{failure: "dir"}, false, func(*os.File) error { return nil }); err == nil {
+		t.Fatal("sync open failure accepted")
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		info, err = os.Stat(dir)
+		if err != nil || privateStateDirectory(info, false) || !privateStateDirectory(info, true) {
+			t.Fatal("world-readable directory accepted")
+		}
+	}
+}
+
+type syncOnlyRoot struct{ path string }
+
+func (r syncOnlyRoot) OpenFile(string, int, os.FileMode) (*os.File, error) {
+	return nil, os.ErrPermission
+}
+func (r syncOnlyRoot) Lstat(string) (os.FileInfo, error) { return nil, os.ErrPermission }
+func (r syncOnlyRoot) Remove(string) error               { return os.ErrPermission }
+func (r syncOnlyRoot) Open(string) (*os.File, error)     { return os.Open(r.path) }
+
 type failingReservationRoot struct {
 	*os.Root
 	failure string

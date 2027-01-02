@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -78,6 +80,14 @@ func (r Order) validate(path string) error {
 }
 
 func (c *Client) order(ctx context.Context, path string, r Order) (json.RawMessage, error) {
+	data, err := c.orderParams(path, r)
+	if err != nil {
+		return nil, err
+	}
+	return c.PostFormContext(ctx, path, data)
+}
+
+func (c *Client) orderParams(path string, r Order) (map[string]string, error) {
 	if c == nil {
 		return nil, ErrConfig
 	}
@@ -93,12 +103,48 @@ func (c *Client) order(ctx context.Context, path string, r Order) (json.RawMessa
 		data["userId"] = data["openId"]
 		delete(data, "openId")
 	}
-	return c.PostFormContext(ctx, path, data)
+	return data, nil
 }
 
 // CashierOrder creates a hosted payment. A cashier URL alone does not prove payment.
+// The cashier endpoint may return a valid HTTPS acknowledgement without
+// X-Yop-Sign. Use QueryOrderVerifiedContext for the payment result.
 func (c *Client) CashierOrder(ctx context.Context, r Order) (json.RawMessage, error) {
-	return c.order(ctx, cashierPath, r)
+	evidence, err := c.CashierOrderContext(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return evidence.Result, nil
+}
+
+// CashierOrderContext creates a hosted payment and returns the response trust
+// boundary. A missing response signature is accepted only when the request was
+// sent through the official authenticated YOP HTTPS endpoint. Any signature
+// that is present is still verified strictly. The returned result is an
+// acknowledgement and launch material, never proof of payment.
+func (c *Client) CashierOrderContext(ctx context.Context, r Order) (RequestEvidence, error) {
+	data, err := c.orderParams(cashierPath, r)
+	if err != nil {
+		return RequestEvidence{}, err
+	}
+	evidence, err := c.RequestContext(ctx, http.MethodPost, cashierPath, data, false)
+	if err != nil {
+		return RequestEvidence{}, err
+	}
+	if err := validateCashierEvidence(evidence); err != nil {
+		return RequestEvidence{}, err
+	}
+	if _, err := c.checkResult(cashierPath, data, evidence.Result); err != nil {
+		return RequestEvidence{}, err
+	}
+	return evidence, nil
+}
+
+func validateCashierEvidence(evidence RequestEvidence) error {
+	if !evidence.ResponseSigned && !evidence.RequestAuthenticated {
+		return fmt.Errorf("%w: cashier response requires authenticated HTTPS", paywire.ErrEndpoint)
+	}
+	return nil
 }
 
 // AggregatePrepay 以当前商户的渠道、支付方式和终端信息预下单。按产品检查场景与用户标识。
@@ -180,7 +226,8 @@ func checkOrderResult(route string, input map[string]string, raw json.RawMessage
 	switch route {
 	case cashierPath:
 		u, err := url.Parse(r.CashierURL)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || strings.TrimSpace(r.UniqueOrderNo) == "" {
+		base, baseErr := url.Parse(CashierSiteBaseURL)
+		if err != nil || baseErr != nil || !cashierOrigin(base, u) || u.Path == "" || strings.TrimSpace(r.UniqueOrderNo) == "" {
 			return paywire.ErrMessage
 		}
 	case aggregatePath:

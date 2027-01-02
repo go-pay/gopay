@@ -233,6 +233,10 @@ func (c *call) reservationNames() ([]string, error) {
 }
 
 func openStateRoot(dir string) (*os.Root, error) {
+	return openStateRootWith(dir, os.Lstat)
+}
+
+func openStateRootWith(dir string, lstat func(string) (os.FileInfo, error)) (*os.Root, error) {
 	if dir == "" {
 		dir = os.Getenv("GOPAY_STATE_DIR")
 	}
@@ -249,11 +253,15 @@ func openStateRoot(dir string) (*os.Root, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
+	info, err := lstat(dir)
+	if err != nil || !privateStateDirectory(info, runtime.GOOS == "windows") {
 		return nil, errors.New("private state directory required")
 	}
 	return os.OpenRoot(dir)
+}
+
+func privateStateDirectory(info os.FileInfo, windows bool) bool {
+	return info != nil && info.IsDir() && (windows || info.Mode().Perm()&0077 == 0)
 }
 
 func reserve(dir string, c *call) error {
@@ -318,15 +326,18 @@ func reserveFiles(root reservationRoot, names []string, digest string) error {
 		owned = append(owned, entry{name, info})
 	}
 	// 文件同步完成才允许发送。进程中断、磁盘异常及网络结果不明都保留现有记录。
-	var syncErr error
-	if runtime.GOOS != "windows" {
-		d, err := root.Open(".")
-		if err != nil {
-			return err
-		}
-		syncErr = errors.Join(d.Sync(), d.Close())
+	return syncStateRootWith(root, runtime.GOOS == "windows", (*os.File).Sync)
+}
+
+func syncStateRootWith(root reservationRoot, windows bool, sync func(*os.File) error) error {
+	if windows {
+		return nil
 	}
-	return syncErr
+	d, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(sync(d), d.Close())
 }
 
 // 限制一次命令最多进入一次 RoundTrip，不把敏感信息交给其他地址。

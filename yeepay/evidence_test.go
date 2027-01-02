@@ -119,6 +119,52 @@ func TestRequestEvidenceSignaturePolicy(t *testing.T) {
 	}
 }
 
+func TestCashierEvidenceAllowsOnlySignedOrAuthenticatedUnsignedResponses(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		responseSigned bool
+		requestAuth    bool
+		wantErr        bool
+	}{
+		{name: "signed response", responseSigned: true},
+		{name: "unsigned official HTTPS", requestAuth: true},
+		{name: "unsigned custom endpoint", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateCashierEvidence(RequestEvidence{ResponseSigned: tc.responseSigned, RequestAuthenticated: tc.requestAuth})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("validateCashierEvidence() error=%v, wantErr=%v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestCashierOrderContextPropagatesRequestError(t *testing.T) {
+	m, p := testKeys(t)
+	c := signedYOPFixture(t, m, p, `{"result":{"code":"00000","uniqueOrderNo":"Y","cashierUrl":"https://cash.yeepay.com/cashier/uc?token=test"}}`)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := c.CashierOrderContext(ctx, Order{OrderID: "O", Amount: "1.00", GoodsName: "demo", NotifyURL: "https://notify.invalid"})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("CashierOrderContext() error=%v, want context.Canceled", err)
+	}
+}
+
+func TestCashierOrderContextRejectsUnsignedNonOfficialEndpoint(t *testing.T) {
+	m, p := testKeys(t)
+	c := signedYOPFixture(t, m, p, `{"result":{"code":"00000","uniqueOrderNo":"Y","cashierUrl":"https://cash.yeepay.com/cashier/uc?token=test"}}`)
+	client, err := c.WithHttpClient(&http.Client{Transport: yeepayRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{Request: req, StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"state":"SUCCESS","result":{"code":"00000","orderId":"O","orderAmount":"1.00","uniqueOrderNo":"Y","cashierUrl":"https://cash.yeepay.com/cashier/uc?token=test"}}`))}, nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.CashierOrderContext(t.Context(), Order{OrderID: "O", Amount: "1.00", GoodsName: "demo", NotifyURL: "https://notify.invalid"})
+	if !errors.Is(err, paywire.ErrEndpoint) {
+		t.Fatalf("CashierOrderContext() error=%v, want paywire.ErrEndpoint", err)
+	}
+}
+
 func TestAuthenticatedEndpointUsesClientTransport(t *testing.T) {
 	client, err := NewClientWithSecurity(Config{AppKey: "APP", MerchantNo: "M"}, &captureSecurity{})
 	if err != nil || !client.AuthenticatedEndpoint() || (*Client)(nil).AuthenticatedEndpoint() {
